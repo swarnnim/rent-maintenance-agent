@@ -77,3 +77,7 @@ What ours handles that they don't: **unstructured WhatsApp reality** — Hinglis
 ## Roadmap to submission (7 Dec)
 
 Live SIE run with event credits → real voice-note transcription + receipt OCR via SIE → WhatsApp webhook wiring → demo video → submit.
+
+## Screenshots
+
+Demo frames and run evidence: see `screenshots/` (frames from `demo-video.mp4`, itself rendered from genuine `./demo.sh` output) and `demo-deck.pptx`.
