@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 import os
 
-ENCODE_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+ENCODE_MODEL = "BAAI/bge-m3"  # confirmed served on SIE Serverless (official demo video, 1 Dec 2026)
 RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 EXTRACT_MODEL = "urchade/gliner_multi-v2.1"
 EXTRACT_LABELS = ["person", "money", "date", "flat number", "payment reference"]
@@ -34,7 +34,14 @@ class SieClient:
         except Exception as exc:
             raise RuntimeError(f"sie-sdk not importable: {exc}") from exc
         self._Item = Item
-        self._client = SIEClient()
+        kwargs = {}
+        if os.environ.get("SIE_API_KEY"):
+            kwargs["api_key"] = os.environ["SIE_API_KEY"]
+            kwargs["base_url"] = os.environ.get(
+                "SIE_BASE_URL", "https://api.superlinked.com")
+        elif os.environ.get("SIE_BASE_URL"):
+            kwargs["base_url"] = os.environ["SIE_BASE_URL"]
+        self._client = SIEClient(**kwargs)
         # Probe so failures surface at startup, not mid-demo.
         self.embed(["probe"])
 
