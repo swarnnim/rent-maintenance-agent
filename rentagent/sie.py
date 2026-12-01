@@ -17,7 +17,7 @@ import math
 import os
 
 ENCODE_MODEL = "BAAI/bge-m3"  # confirmed served on SIE Serverless (official demo video, 1 Dec 2026)
-RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+RERANK_MODEL = "BAAI/bge-reranker-v2-m3"  # multilingual reranker (SIE docs/demo 2 Dec 2026)
 EXTRACT_MODEL = "urchade/gliner_multi-v2.1"
 EXTRACT_LABELS = ["person", "money", "date", "flat number", "payment reference"]
 
@@ -30,7 +30,10 @@ class SieClient:
             raise RuntimeError("SIE not configured: set SIE_API_KEY or SIE_BASE_URL")
         try:
             from sie_sdk import SIEClient
-            from sie_sdk.types import Item
+            try:
+                from sie_sdk import Item
+            except ImportError:
+                from sie_sdk.types import Item
         except Exception as exc:
             raise RuntimeError(f"sie-sdk not importable: {exc}") from exc
         self._Item = Item
@@ -72,9 +75,14 @@ class SieClient:
     def ocr_image(self, image_path) -> str:
         """GLM-OCR via SIE extract; '' on failure (caller falls back)."""
         try:
-            from .ocr import OCR_MODEL, image_to_base64
-            data, fmt = image_to_base64(image_path)
-            item = self._Item(images=[{"data": data, "format": fmt}])
+            from .ocr import OCR_MODEL
+            from pathlib import Path
+            p = Path(image_path)
+            fmt = p.suffix.lower().lstrip(".") or "png"
+            if fmt == "jpg":
+                fmt = "jpeg"
+            # Verified shape (official SIE demo): raw bytes + format.
+            item = self._Item(images=[{"data": p.read_bytes(), "format": fmt}])
             result = self._client.extract(OCR_MODEL, item, labels=[])
             if isinstance(result, dict):
                 if result.get("text"):
@@ -89,7 +97,8 @@ class SieClient:
     def extract_entities(self, text: str) -> dict:
         try:
             result = self._client.extract(
-                EXTRACT_MODEL, self._Item(text=text), labels=EXTRACT_LABELS)
+                EXTRACT_MODEL, self._Item(text=text), labels=EXTRACT_LABELS,
+                options={"threshold": 0.3})
             found: dict[str, list[str]] = {}
             for ent in result.get("entities", []):
                 label = ent.get("label") or ent.get("type") or "entity"
