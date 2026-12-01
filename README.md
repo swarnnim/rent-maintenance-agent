@@ -28,7 +28,9 @@ SIE is the primary intelligence path when configured:
 - With SIE: `extract` with **GLM-OCR** reads screenshot/receipt images; `extract` (GLiNER) enriches payment entities; `encode` (BAAI/bge-m3) + `score` (cross-encoder rerank) drive semantic ledger matching, blended into the same confidence score. This mirrors Superlinked’s official Serverless demo (OCR → GLiNER fields, ~$0.0003/receipt).
 - Without a key: a **clearly labelled local fallback** (deterministic extraction + token/flat/amount matching) runs the identical pipeline offline. Every result records `"backend": "sie"` or `"backend": "local-fallback"` — SIE usage is never faked, and switching is a config change, not a rewrite.
 
-Current state (1 Dec 2026): SIE console signup in flight; demo verified on the local fallback. Next step is the live SIE run once the API key lands.
+Current state (2 Dec 2026): demo verified end-to-end on the labelled local fallback (23/23 tests); SIE Serverless signup in flight — the live SIE run lands as soon as the API key is issued, and this section will be updated with its verified output.
+
+The demo video's frames are programmatic renders of genuine `./demo.sh` output (real evidence lines, confidences and replies), not a screen recording — every number in it reproduces from the repo.
 
 ## Run it
 

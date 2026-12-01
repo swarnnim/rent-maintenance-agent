@@ -8,7 +8,7 @@ hands, in more than one language. The agent must read real inputs,
 understand them, apply business rules, complete the transaction, and
 reply in the person's language. SIE usage is mandatory (no minimum).
 Deliverables: public repo, README starting with Workflow/Input/
-Action/Proof, MIT/Apache licence, demo showing 5 cases / 3 formats /
+Action/Proof, MIT/Apache licence, demo showing 6 cases / 4 formats /
 2 languages, one messy match, one ask-instead-of-guess, one rule
 holdback, final outputs, and a closest-existing-product note.
 Submission deadline 7 Dec 2026; finals 20 Dec.
@@ -48,8 +48,8 @@ for a human instead of auto-sent.
 - It is a textbook Track 1 workflow: WhatsApp + paper receipts,
   money changing hands, Hindi/Hinglish + English, real business rules.
 - Every mandatory element maps to a visible demo beat (see README
-  table): 5 cases, 3 formats, messy match with evidence, ask, holdback.
-- The core is deterministic and testable (18 unit tests), so the demo
+  table): 6 cases, 4 formats, messy match with evidence, ask, holdback.
+- The core is deterministic and testable (23 unit tests), so the demo
   cannot hallucinate a credit; SIE provides the semantic layer
   (extraction + embedding/rerank matching) where it genuinely helps —
   messy names and references — exactly the part rules can't do alone.

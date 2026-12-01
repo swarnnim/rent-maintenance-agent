@@ -12,7 +12,7 @@ Businesses in India. Solo: Swarnnim Agnihotri.
       via console.superlinked.com), re-run `./demo.sh`, confirm
       `"backend": "sie"` in `out/results.json`; screenshot the SIE
       console usage for the submission.
-- [ ] Demo video (≤3 min): the 5 cases below, narrated from real
+- [ ] Demo video (≤3 min): the 6 cases below, narrated from real
       terminal output; show the JSON and the held duplicate.
 - [ ] Submission form: repo link, video link, 4-line summary
       (Workflow/Input/Action/Proof), closest-product note (MyGate).
@@ -36,7 +36,7 @@ matches it to the tenant ledger showing its evidence, applies the
 collection rules, and replies in the tenant's language — with a guard
 that holds risky replies for a human."
 
-**1:00–2:15 — Live demo, 5 cases.** (Run `./demo.sh`; narrate.)
+**1:00–2:15 — Live demo, 6 cases.** (Run `./demo.sh`; narrate.)
 1. Priya's UPI text with UTR → credited, English confirmation.
 2. Ramesh's voice note — "204 wale flat se, barah hazar paanch sau" →
    matched to Ramesh Gupta, A-204; show the evidence line.
@@ -65,7 +65,7 @@ month. Thank you."
   over WhatsApp with voice notes and paper receipts; that's the gap.
 - **"What if the match is wrong?"** — Confidence threshold + ambiguity
   margin; below it the agent asks. Every match shows evidence; money
-  rules are deterministic and unit-tested (18 tests).
+  rules are deterministic and unit-tested (23 tests).
 - **"Where is SIE actually used?"** — Extraction entities + embedding/
   rerank ledger matching, behind `SIE_API_KEY`; the repo labels the
   backend in every output and the fallback is never passed off as SIE.

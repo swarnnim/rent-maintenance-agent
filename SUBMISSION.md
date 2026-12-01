@@ -13,7 +13,7 @@ and Luma. Presenter name everywhere: **Swarnnim Agnihotri**.
   (public, MIT LICENSE, README opens with Workflow/Input/Action/Proof
   and the republication-permission line)
 - **Demo deck:** `demo-deck.pptx` in the repo (9 slides)
-- **Demo video:** ≤3 min, `demo-video.mp4` — public link TBD after upload
+- **Demo video:** ≤3 min, `demo-video.mp4 (179s, 1080p — 6 cases incl. screenshot-image OCR + bank reconciliation beats)
 
 ## 4-line summary (paste as-is)
 
