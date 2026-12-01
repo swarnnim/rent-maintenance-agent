@@ -1,0 +1,134 @@
+"""Ledger matching: messy tenant references -> ledger entry, with evidence.
+
+Scoring (deterministic core):
+  flat exact match            +0.50
+  flat number (wing unknown)  +0.40
+  name/alias token match      +0.30
+  amount equals amount due    +0.10
+  known payment reference     +0.10
+Accept at >= 0.60 with a clear margin over the runner-up; otherwise
+the agent asks instead of guessing.
+
+When SIE is configured, tenant profiles and the case text are embedded
+with SIE `encode`, cosine-ranked, and the shortlist is reranked with
+SIE `score`; the semantic score blends into the same confidence. The
+local fallback uses token overlap (TF-IDF-style) — labelled as such.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .sie import SieClient, cosine
+
+ACCEPT_THRESHOLD = 0.60
+AMBIGUITY_MARGIN = 0.15
+
+
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9\u0900-\u097F]+", text.lower()))
+
+
+def _flat_score(record_flat: str | None, tenant_flat: str) -> tuple[float, str | None]:
+    if not record_flat:
+        return 0.0, None
+    if record_flat.upper() == tenant_flat.upper():
+        return 0.50, f"flat {tenant_flat} exact"
+    if record_flat.isdigit() and tenant_flat.split("-")[-1] == record_flat:
+        return 0.40, f"flat number {record_flat} matches {tenant_flat}"
+    return 0.0, None
+
+
+def _name_score(record: dict, tenant: dict) -> tuple[float, str | None]:
+    text_tokens = _tokens(record["raw_text"])
+    names = [tenant["name"]] + tenant.get("aliases", [])
+    for name in names:
+        name_tokens = _tokens(name)
+        if name_tokens and name_tokens <= text_tokens:
+            return 0.30, f"name/alias '{name}' in message"
+        first = name.split()[0].lower() if name.split() else ""
+        if first and first in text_tokens and len(first) > 2:
+            return 0.20, f"first name '{first}' in message"
+    return 0.0, None
+
+
+def match_tenant(record: dict, ledger: dict,
+                 sie: SieClient | None = None) -> dict:
+    """Return {status: matched|ask, tenant_id, confidence, evidence, candidates}."""
+    tenants = ledger["tenants"]
+    semantic: dict[str, float] = {}
+    backend = "local-fallback"
+    if sie is not None:
+        try:
+            profiles = [
+                f"{t['name']} {' '.join(t.get('aliases', []))} flat {t['flat']}"
+                for t in tenants
+            ]
+            vectors = sie.embed(profiles + [record["raw_text"]])
+            query_vec, profile_vecs = vectors[-1], vectors[:-1]
+            rerank_scores = sie.rerank(record["raw_text"], profiles)
+            for tenant, vec in zip(tenants, profile_vecs):
+                sim = cosine(query_vec, vec)
+                if rerank_scores is not None:
+                    idx = tenants.index(tenant)
+                    sim = 0.5 * sim + 0.5 * (1.0 / (1.0 + abs(rerank_scores[idx])))
+                semantic[tenant["tenant_id"]] = round(sim, 4)
+            backend = "sie"
+        except Exception:
+            semantic, backend = {}, "local-fallback (sie error)"
+
+    scored = []
+    for tenant in tenants:
+        evidence = []
+        score, why = _flat_score(record.get("flat"), tenant["flat"])
+        if why:
+            evidence.append(why)
+        name_score, why = _name_score(record, tenant)
+        score += name_score
+        if why:
+            evidence.append(why)
+        due = tenant["rent_inr"] + tenant["maintenance_inr"]
+        if record.get("amount_inr") == due:
+            score += 0.10
+            evidence.append(f"amount ₹{due} equals monthly due")
+        known_refs = {p.get("reference") for p in tenant.get("payments", [])}
+        if record.get("reference") and record["reference"] in known_refs:
+            # A UTR is unique per payment — a recorded reference identifies
+            # the tenant conclusively (and flags a likely duplicate).
+            score += 0.30
+            evidence.append("reference already on this tenant's ledger")
+        if tenant["tenant_id"] in semantic:
+            score += 0.20 * semantic[tenant["tenant_id"]]
+            evidence.append(f"SIE semantic similarity {semantic[tenant['tenant_id']]}")
+        scored.append({
+            "tenant_id": tenant["tenant_id"],
+            "name": tenant["name"],
+            "flat": tenant["flat"],
+            "confidence": round(min(score, 1.0), 4),
+            "evidence": evidence,
+        })
+
+    scored.sort(key=lambda s: -s["confidence"])
+    top = scored[0]
+    runner = scored[1] if len(scored) > 1 else {"confidence": 0.0}
+    ambiguous = (top["confidence"] - runner["confidence"]) < AMBIGUITY_MARGIN
+    if top["confidence"] >= ACCEPT_THRESHOLD and not ambiguous:
+        return {
+            "status": "matched",
+            "tenant_id": top["tenant_id"],
+            "confidence": top["confidence"],
+            "evidence": top["evidence"],
+            "candidates": scored[:3],
+            "matching_backend": backend,
+        }
+    reason = ("ambiguous: two tenants score within "
+              f"{AMBIGUITY_MARGIN}") if ambiguous and top["confidence"] >= ACCEPT_THRESHOLD \
+        else f"confidence {top['confidence']} below {ACCEPT_THRESHOLD}"
+    return {
+        "status": "ask",
+        "tenant_id": None,
+        "confidence": top["confidence"],
+        "evidence": [reason],
+        "candidates": scored[:3],
+        "matching_backend": backend,
+    }
