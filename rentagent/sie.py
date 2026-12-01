@@ -69,6 +69,23 @@ class SieClient:
         except Exception:
             return None
 
+    def ocr_image(self, image_path) -> str:
+        """GLM-OCR via SIE extract; '' on failure (caller falls back)."""
+        try:
+            from .ocr import OCR_MODEL, image_to_base64
+            data, fmt = image_to_base64(image_path)
+            item = self._Item(images=[{"data": data, "format": fmt}])
+            result = self._client.extract(OCR_MODEL, item, labels=[])
+            if isinstance(result, dict):
+                if result.get("text"):
+                    return str(result["text"])
+                parts = [str(e.get("text") or e.get("value") or "")
+                         for e in result.get("entities", [])]
+                return "\n".join(p for p in parts if p)
+            return str(result)
+        except Exception:
+            return ""
+
     def extract_entities(self, text: str) -> dict:
         try:
             result = self._client.extract(

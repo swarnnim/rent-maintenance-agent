@@ -20,7 +20,7 @@ and Luma. Presenter name everywhere: **Swarnnim Agnihotri**.
 Workflow: A landlord / housing-society manager collects monthly rent + maintenance over WhatsApp; tenants reply with messy, real-world payment evidence instead of app forms.
 Input: WhatsApp text messages, voice-note transcripts, and photos of paper receipts / UPI screenshots (OCR text) — in English, Hinglish, and Hindi.
 Action: The agent extracts a structured payment record, matches it to the tenant ledger showing confidence + evidence, applies collection rules (due date, late fee, partial, duplicate, overpayment), and replies in the tenant's language behind a guard check that holds flagged replies for human review.
-Proof: `./demo.sh` runs 5 cases (3 formats, 3 languages): full payment credited, messy "Ramesh / 204 wale flat" matched with evidence, Hindi partial payment carried, unclear message answered with a question (no guess), duplicate UTR held for review — with structured JSON and the updated ledger. 18/18 tests pass, 0 wrong credits.
+Proof: `./demo.sh` runs 6 cases (4 input formats incl. a real UPI-screenshot image OCR’d by SIE GLM-OCR, 3 languages): full payments credited and bank-confirmed, messy "Ramesh / 204 wale flat" matched with evidence (bank confirmation pending → provisional), Hindi partial carried, unclear message answered with a question (no guess), duplicate UTR held for review — with structured JSON, settlement status per payment, and the updated ledger. 23/23 tests pass, 0 wrong credits, 0 unconfirmed credits presented as final.
 
 ## SIE usage (paste as-is, update after live run)
 
@@ -49,8 +49,8 @@ and societies actually collect today.
 
 ## Demo coverage checklist (from the problem statements)
 
-- 5 cases ✓ (cases 1–5 in `data/cases.json`)
-- 3 input formats ✓ (text, voice transcript, receipt/screenshot text)
+- 6 cases ✓ (cases 1–6 in `data/cases.json`; PS minimum is 5)
+- 4 input formats ✓ (text, voice-note transcript, receipt text, screenshot image via SIE GLM-OCR) (text, voice transcript, receipt/screenshot text)
 - ≥2 languages ✓ (English, Hinglish, Hindi Devanagari)
 - 1 messy match shown ✓ (case-2, evidence list printed)
 - 1 unclear → ask ✓ (case-4, confidence 0.0 < 0.6)

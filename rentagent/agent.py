@@ -28,13 +28,26 @@ from pathlib import Path
 
 from .extract import extract_record
 from .matching import match_tenant
+from .ocr import ocr_image
+from .reconcile import load_statement, reconcile
 from .reply import compose_reply
 from .rules import apply_rules, guard_check
 from .sie import make_sie_client
 
 
-def process_case(case: dict, ledger: dict, sie=None) -> dict:
+def process_case(case: dict, ledger: dict, sie=None,
+                 statement: dict | None = None) -> dict:
+    case = dict(case)
+    ocr_info = None
+    if case.get("format") == "image" or case.get("image_path"):
+        ocr_info = ocr_image(case.get("image_path", ""), sie=sie)
+        caption = case.get("text", "")
+        case["text"] = (ocr_info["text"] + ("\n" + caption if caption else "")
+                        ).strip()
     record = extract_record(case)
+    if ocr_info is not None:
+        record["ocr"] = {"backend": ocr_info["ocr_backend"],
+                         "model": ocr_info["model"]}
     backend = "sie" if sie is not None else "local-fallback"
     if sie is not None:
         sie_entities = sie.extract_entities(case["text"])
@@ -57,12 +70,28 @@ def process_case(case: dict, ledger: dict, sie=None) -> dict:
             "case_id": case["case_id"], "format": case["format"],
             "backend": backend, "record": record, "match": match,
             "rule": rule, "guard": guard, "reply": reply,
+            "reconciliation": reconcile(record, statement),
             "ledger_update": None,
         }
 
     rule = apply_rules(record, tenant, ledger)
+    reconciliation = reconcile(record, statement)
+    if (reconciliation["settlement"] == "mismatch"
+            and rule["outcome"] in ("paid", "paid_with_credit", "partial")):
+        rule = {**rule, "outcome": "settlement_mismatch_hold",
+                "flags": [*rule.get("flags", []), "settlement_mismatch"],
+                "note": reconciliation["note"]}
     guard = guard_check(rule)
+    if rule["outcome"] == "settlement_mismatch_hold":
+        guard = {"decision": "held_for_review",
+                 "flags": ["settlement_mismatch"],
+                 "reason": "Bank amount differs from claimed amount."}
     reply = compose_reply(record, tenant, rule, guard)
+    if (reconciliation["settlement"] == "provisional"
+            and reply["status"] == "sent"):
+        reply = {**reply, "text": reply["text"] +
+                 " Bank confirmation for your UTR is still pending; "
+                 "we will confirm once it reflects."}
 
     ledger_update = None
     if rule["outcome"] in ("paid", "paid_with_credit", "partial"):
@@ -73,6 +102,7 @@ def process_case(case: dict, ledger: dict, sie=None) -> dict:
             "mode": record["mode"],
             "reference": record["reference"],
             "late_fee_inr": rule["late_fee_inr"],
+            "settlement": reconciliation["settlement"],
         }
         tenant["payments"].append(payment)
         tenant["balance_due_inr"] = rule["balance_after_inr"]
@@ -88,13 +118,16 @@ def process_case(case: dict, ledger: dict, sie=None) -> dict:
         "case_id": case["case_id"], "format": case["format"],
         "backend": backend, "record": record, "match": match,
         "rule": rule, "guard": guard, "reply": reply,
+        "reconciliation": reconciliation,
         "ledger_update": ledger_update,
     }
 
 
-def run(ledger: dict, cases: list[dict], sie=None) -> dict:
+def run(ledger: dict, cases: list[dict], sie=None,
+        statement: dict | None = None) -> dict:
     working = copy.deepcopy(ledger)
-    results = [process_case(case, working, sie=sie) for case in cases]
+    results = [process_case(case, working, sie=sie, statement=statement)
+               for case in cases]
     summary = {
         "cases": len(results),
         "paid": sum(1 for r in results if r["rule"]["outcome"] == "paid"),
@@ -103,6 +136,14 @@ def run(ledger: dict, cases: list[dict], sie=None) -> dict:
         "asked": sum(1 for r in results if r["reply"]["status"] == "ask"),
         "held_for_review": sum(1 for r in results if r["reply"]["status"] == "held_for_review"),
         "replies_sent": sum(1 for r in results if r["reply"]["status"] == "sent"),
+        "settlement_confirmed": sum(
+            1 for r in results
+            if r.get("reconciliation", {}).get("settlement") == "confirmed"),
+        "settlement_provisional": sum(
+            1 for r in results
+            if r.get("reconciliation", {}).get("settlement") == "provisional"),
+        "images_ocrd": sum(
+            1 for r in results if r["record"].get("ocr")),
     }
     return {
         "agent": "Rent & Maintenance Collection Agent",
@@ -134,6 +175,14 @@ def render_text(output: dict) -> str:
                 f"Match: ASK (confidence={match['confidence']}, "
                 f"{'; '.join(match['evidence'])})")
         lines.append(f"Rule: {rule['outcome']} — {rule['note']}")
+        rec_settle = r.get("reconciliation", {})
+        if rec_settle.get("settlement") not in (None, "n/a"):
+            lines.append(f"Settlement: {rec_settle['settlement']} — "
+                         f"{rec_settle['note']}")
+        if rec.get("ocr"):
+            lines.append(f"OCR: {rec['ocr']['backend']}"
+                         + (f" ({rec['ocr']['model']})"
+                            if rec["ocr"].get("model") else ""))
         lines.append(f"Guard: {r['guard']['decision']} ({r['guard']['reason']})")
         lines.append(f"Reply [{reply['status']}, {reply['language']}]: {reply['text']}")
         lines.append("")
@@ -151,13 +200,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ledger", type=Path, required=True)
     parser.add_argument("--cases", type=Path, required=True)
     parser.add_argument("--outdir", type=Path, default=Path("out"))
+    parser.add_argument("--statement", type=Path,
+                        default=Path("data/bank_statement.csv"))
     parser.add_argument("--no-write", action="store_true")
     args = parser.parse_args(argv)
 
     ledger = json.loads(args.ledger.read_text(encoding="utf-8"))
     cases = json.loads(args.cases.read_text(encoding="utf-8"))
+    statement = (load_statement(args.statement)
+                 if args.statement.exists() else None)
     sie = make_sie_client()
-    output = run(ledger, cases, sie=sie)
+    output = run(ledger, cases, sie=sie, statement=statement)
 
     if not args.no_write:
         args.outdir.mkdir(parents=True, exist_ok=True)

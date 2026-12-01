@@ -17,10 +17,14 @@ from rentagent.extract import (
     extract_reference,
 )
 from rentagent.matching import match_tenant
+from rentagent.ocr import ocr_image
+from rentagent.reconcile import load_statement, reconcile
 from rentagent.rules import apply_rules, guard_check
+from rentagent.webhook import SAMPLE_PAYLOAD, handle_payload, payload_to_cases
 
 LEDGER = json.loads((ROOT / "data" / "ledger.json").read_text(encoding="utf-8"))
 CASES = json.loads((ROOT / "data" / "cases.json").read_text(encoding="utf-8"))
+STATEMENT = load_statement(ROOT / "data" / "bank_statement.csv")
 
 
 def tenant(tid):
@@ -127,7 +131,7 @@ class TestPipeline(unittest.TestCase):
     def test_five_cases_three_formats_two_languages(self):
         formats = {c["format"] for c in CASES}
         languages = {extract_record(c)["language"] for c in CASES}
-        self.assertEqual(len(CASES), 5)
+        self.assertGreaterEqual(len(CASES), 5)  # PS minimum; demo runs 6
         self.assertGreaterEqual(len(formats), 3)
         self.assertGreaterEqual(len(languages), 2)
 
@@ -159,6 +163,55 @@ class TestPipeline(unittest.TestCase):
 
     def test_backend_labelled(self):
         self.assertIn(self.output["backend"], ("sie", "local-fallback"))
+
+
+class TestOcrReconcileWebhook(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.output = run(LEDGER, CASES, statement=STATEMENT)
+        cls.by_id = {r["case_id"]: r for r in cls.output["results"]}
+
+    def test_image_case_ocrd_and_paid(self):
+        r = self.by_id["case-6"]
+        self.assertIn("ocr", r["record"])
+        self.assertIn(r["record"]["ocr"]["backend"],
+                      ("sie", "local-text-adapter"))
+        self.assertEqual(r["match"]["tenant_id"], "T3")
+        self.assertEqual(r["rule"]["outcome"], "paid")
+        self.assertEqual(r["reconciliation"]["settlement"], "confirmed")
+
+    def test_settlement_confirmed_and_provisional(self):
+        self.assertEqual(
+            self.by_id["case-1"]["reconciliation"]["settlement"], "confirmed")
+        # Ramesh's UTR is not in the bank statement yet -> provisional.
+        self.assertEqual(
+            self.by_id["case-2"]["reconciliation"]["settlement"], "provisional")
+        self.assertIn("Bank confirmation",
+                      self.by_id["case-2"]["reply"]["text"])
+        # case-1, case-5 (duplicate screenshot, same UTR) and case-6 all
+        # reconcile against the statement; case-5 is still held as duplicate.
+        self.assertEqual(self.output["summary"]["settlement_confirmed"], 3)
+        self.assertEqual(self.output["summary"]["settlement_provisional"], 1)
+
+    def test_reconcile_mismatch(self):
+        rec = {"reference": "335612098745", "amount_inr": 9999}
+        self.assertEqual(reconcile(rec, STATEMENT)["settlement"], "mismatch")
+        rec = {"reference": None, "amount_inr": 8000}
+        self.assertEqual(reconcile(rec, STATEMENT)["settlement"], "n/a")
+
+    def test_ocr_fallback_labelled(self):
+        out = ocr_image(ROOT / "data" / "upi-screenshot-amit.png")
+        self.assertEqual(out["ocr_backend"], "local-text-adapter")
+        self.assertIn("771204558901", out["text"])
+
+    def test_webhook_payload_roundtrip(self):
+        cases = payload_to_cases(SAMPLE_PAYLOAD)
+        self.assertEqual(len(cases), 3)
+        out = handle_payload(SAMPLE_PAYLOAD, LEDGER, statement=STATEMENT)
+        statuses = [r["agent_status"] for r in out["replies"]]
+        self.assertEqual(statuses, ["sent", "sent", "ask"])
+        self.assertEqual(out["replies"][0]["settlement"], "confirmed")
+        self.assertEqual(out["replies"][1]["settlement"], "provisional")
 
 
 if __name__ == "__main__":
