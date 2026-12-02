@@ -17,6 +17,10 @@ OCR_MODEL = "zai-org/GLM-OCR"
 
 def ocr_image(image_path: str | Path, sie=None) -> dict:
     """Return {text, ocr_backend, model} for an image file."""
+    if not image_path:
+        # e.g. a WhatsApp media ID whose fetch is not configured:
+        # labelled unavailable, never invented text.
+        return {"text": "", "ocr_backend": "unavailable", "model": None}
     path = Path(image_path)
     if sie is not None:
         text = sie.ocr_image(path)

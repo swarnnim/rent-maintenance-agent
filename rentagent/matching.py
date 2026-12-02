@@ -3,23 +3,25 @@
 Scoring (deterministic core):
   flat exact match            +0.50
   flat number (wing unknown)  +0.40
-  name/alias token match      +0.30
-  amount equals amount due    +0.10
-  known payment reference     +0.10
+  name/alias token match      +0.30 (first name only +0.20)
+  amount equals balance due   +0.10
+  known payment reference     +0.30
 Accept at >= 0.60 with a clear margin over the runner-up; otherwise
 the agent asks instead of guessing.
 
 When SIE is configured, tenant profiles and the case text are embedded
 with SIE `encode`, cosine-ranked, and the shortlist is reranked with
 SIE `score`; the semantic score blends into the same confidence. The
-local fallback uses token overlap (TF-IDF-style) — labelled as such.
+matching backend is labelled per capability — `sie-encode+rerank`,
+`sie-encode` (rerank unavailable), or `local-fallback` — so a partial
+SIE failure degrades the label honestly instead of claiming full SIE.
 """
 
 from __future__ import annotations
 
 import re
 
-from .sie import SieClient, cosine
+from .sie import SieClient, cosine, sigmoid
 
 ACCEPT_THRESHOLD = 0.60
 AMBIGUITY_MARGIN = 0.15
@@ -58,6 +60,7 @@ def match_tenant(record: dict, ledger: dict,
     tenants = ledger["tenants"]
     semantic: dict[str, float] = {}
     backend = "local-fallback"
+    sie_error: str | None = None
     if sie is not None:
         try:
             profiles = [
@@ -65,17 +68,26 @@ def match_tenant(record: dict, ledger: dict,
                 for t in tenants
             ]
             vectors = sie.embed(profiles + [record["raw_text"]])
+            if len(vectors) != len(profiles) + 1:
+                raise ValueError(
+                    f"SIE encode returned {len(vectors)} vectors for "
+                    f"{len(profiles) + 1} inputs")
             query_vec, profile_vecs = vectors[-1], vectors[:-1]
             rerank_scores = sie.rerank(record["raw_text"], profiles)
-            for tenant, vec in zip(tenants, profile_vecs):
+            for idx, (tenant, vec) in enumerate(zip(tenants, profile_vecs)):
                 sim = cosine(query_vec, vec)
                 if rerank_scores is not None:
-                    idx = tenants.index(tenant)
-                    sim = 0.5 * sim + 0.5 * (1.0 / (1.0 + abs(rerank_scores[idx])))
+                    # Cross-encoder scores are unbounded logits: sigmoid
+                    # maps them monotonically to (0, 1). 1/(1+abs(s))
+                    # would conflate strongly negative with strongly
+                    # positive scores.
+                    sim = 0.5 * sim + 0.5 * sigmoid(rerank_scores[idx])
                 semantic[tenant["tenant_id"]] = round(sim, 4)
-            backend = "sie"
-        except Exception:
-            semantic, backend = {}, "local-fallback (sie error)"
+            backend = ("sie-encode+rerank" if rerank_scores is not None
+                       else "sie-encode")
+        except Exception as exc:  # degrade honestly, never claim SIE
+            semantic, backend = {}, "local-fallback"
+            sie_error = type(exc).__name__
 
     scored = []
     for tenant in tenants:
@@ -87,10 +99,18 @@ def match_tenant(record: dict, ledger: dict,
         score += name_score
         if why:
             evidence.append(why)
-        due = tenant["rent_inr"] + tenant["maintenance_inr"]
-        if record.get("amount_inr") == due:
+        # Amount evidence compares against what the tenant actually owes
+        # (balance incl. carried partials/fees), not just rent+maintenance.
+        balance = tenant.get("balance_due_inr")
+        monthly = tenant["rent_inr"] + tenant["maintenance_inr"]
+        if record.get("amount_inr") is not None and balance \
+                and record["amount_inr"] == balance:
             score += 0.10
-            evidence.append(f"amount ₹{due} equals monthly due")
+            evidence.append(f"amount ₹{balance} equals balance due")
+        elif record.get("amount_inr") == monthly:
+            score += 0.10
+            evidence.append(f"amount ₹{monthly} equals monthly due "
+                            "(rent + maintenance)")
         known_refs = {p.get("reference") for p in tenant.get("payments", [])}
         if record.get("reference") and record["reference"] in known_refs:
             # A UTR is unique per payment — a recorded reference identifies
@@ -120,6 +140,7 @@ def match_tenant(record: dict, ledger: dict,
             "evidence": top["evidence"],
             "candidates": scored[:3],
             "matching_backend": backend,
+            "sie_error": sie_error,
         }
     reason = ("ambiguous: two tenants score within "
               f"{AMBIGUITY_MARGIN}") if ambiguous and top["confidence"] >= ACCEPT_THRESHOLD \
@@ -131,4 +152,5 @@ def match_tenant(record: dict, ledger: dict,
         "evidence": [reason],
         "candidates": scored[:3],
         "matching_backend": backend,
+        "sie_error": sie_error,
     }

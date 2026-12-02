@@ -1,7 +1,7 @@
 Workflow: A landlord / housing-society manager collects monthly rent + maintenance over WhatsApp; tenants reply with messy, real-world payment evidence instead of app forms.
-Input: WhatsApp text messages, voice-note transcripts, and photos of paper receipts / UPI screenshots (OCR’d via SIE GLM-OCR) — in English, Hinglish, and Hindi.
+Input: WhatsApp text messages, voice-note transcripts, and photos of paper receipts / UPI screenshots (screenshot images via SIE GLM-OCR when configured; labelled local text-adapter offline) — in English, Hinglish, and Hindi. [FLIP AFTER LIVE SIE RUN: replace the parenthetical with "(OCR'd via SIE GLM-OCR, live run <date>)"]
 Action: The agent extracts a structured payment record, matches it to the tenant ledger showing confidence + evidence, applies collection rules (due date, late fee, partial, duplicate, overpayment), and replies in the tenant's language behind a guard check that holds flagged replies for human review.
-Proof: `./demo.sh` runs 6 cases (4 input formats incl. a real UPI-screenshot image OCR’d by SIE GLM-OCR, 3 languages): full payments credited and bank-confirmed, messy "Ramesh / 204 wale flat" matched with evidence (bank confirmation pending → provisional), Hindi partial carried, unclear message answered with a question (no guess), duplicate UTR held for review — with structured JSON, settlement status per payment, and the updated ledger.
+Proof: `./demo.sh` runs 6 cases (4 input formats incl. a real UPI-screenshot image, 3 languages): full payments credited (2 bank-confirmed, 1 provisional pending bank confirmation), messy "Ramesh / 204 wale flat" matched with evidence at 0.70 confidence, Hindi partial carried, unclear message answered with a question (no guess), duplicate UTR held for review, plus a bank-first sweep that holds a silent ₹11,800 bank credit for manager confirmation instead of auto-crediting it — with structured JSON, settlement status per payment, and the updated ledger. 42/42 tests, 0 wrong credits. [FLIP AFTER LIVE SIE RUN: add "Live SIE run <date>: backend sie, console screenshot attached."]
 
 # Rent & Maintenance Collection Agent
 
@@ -13,10 +13,10 @@ Superlinked has permission to republish this project as an example.
 
 Indian landlords and society managers collect rent on WhatsApp, not in apps. A tenant sends "bhaiya paise bhej diye" or a voice note saying "barah hazar paanch sau bhej diye" or a photo of a paper receipt. Someone has to read it, figure out who paid, check the amount against the ledger, and reply. This agent does that loop end-to-end:
 
-1. **Read** — 4 input formats: text message, voice-note transcript, receipt text, and screenshot/receipt **images** (SIE GLM-OCR; labelled local text-adapter fallback offline). Languages: English, Hinglish, Hindi (Devanagari). A WhatsApp webhook endpoint (`rentagent/webhook.py`) accepts Meta Cloud API-shaped payloads for text/image/audio messages.
+1. **Read** — 4 input formats: text message, voice-note transcript, receipt text, and screenshot/receipt **images** (SIE GLM-OCR when configured; labelled local text-adapter fallback offline). Languages: English, Hinglish, Hindi (Devanagari). A WhatsApp webhook endpoint (`rentagent/webhook.py`) accepts Meta Cloud API-shaped payloads for text/image/audio messages, persists ledger state to a JSON store (atomic write, so duplicate protection holds across calls), answers Meta's verification handshake, and checks `X-Hub-Signature-256` when an app secret is configured. Real Meta image/audio messages carry media IDs — media fetch is not configured in this prototype, so such messages are labelled and the agent asks for details instead of inventing content. Replies use the tenant's preferred language from the ledger (case-6: English screenshot, Hinglish reply).
 2. **Extract** — structured record: tenant hint, flat, amount (including Hindi number words), date, mode (UPI/cash/…), UTR/reference.
 3. **Match** — messy names/references matched to the tenant ledger with a confidence score and human-readable evidence ("flat number 204 matches A-204; amount ₹12,500 equals monthly due"). Below threshold or ambiguous → the agent **asks** instead of guessing.
-4. **Decide** — rules: due day 5, grace 2 days, late fee ₹200, partial payments carried forward, duplicate references held, overpayments credited to next month. **Settlement reconciliation**: every UTR is checked against the society’s bank statement — matched = confirmed, not yet in the statement = provisional (tenant told confirmation is pending), amount mismatch = held for review. A UTR is only money when the bank says so.
+4. **Decide** — rules: due day 5, grace 2 days, late fee ₹200 (charged once per billing month — a late partial followed by a late remainder pays it once, and a 1st-of-next-month payment for last month's dues is still late), partial payments carried forward, duplicate references held, overpayments credited to next month. **Settlement reconciliation**: every UTR is checked against the society’s bank statement — matched = confirmed, not yet in the statement = provisional (tenant told confirmation is pending, in their language), amount mismatch = held for review. A UTR is only money when the bank says so. **Bank-first sweep**: statement credits with no tenant message are surfaced with a proposed match and held for manager confirmation — never auto-credited — and due-reminder drafts for still-unpaid tenants are held for the manager to send.
 5. **Reply** — in the tenant's language, behind a **guard check**: duplicate/dispute/over-due flags hold the reply for human review; the ledger is never double-credited.
 6. **Output** — structured JSON per case + the updated ledger.
 
@@ -25,10 +25,11 @@ Indian landlords and society managers collect rent on WhatsApp, not in apps. A t
 SIE is the primary intelligence path when configured:
 
 - `SIE_API_KEY` → SIE Serverless (`https://api.superlinked.com`, event credits), or `SIE_BASE_URL` → self-hosted SIE.
-- With SIE: `extract` with **GLM-OCR** reads screenshot/receipt images; `extract` (GLiNER) enriches payment entities; `encode` (BAAI/bge-m3) + `score` (cross-encoder rerank) drive semantic ledger matching, blended into the same confidence score. This mirrors Superlinked’s official Serverless demo (OCR → GLiNER fields, ~$0.0003/receipt).
-- Without a key: a **clearly labelled local fallback** (deterministic extraction + token/flat/amount matching) runs the identical pipeline offline. Every result records `"backend": "sie"` or `"backend": "local-fallback"` — SIE usage is never faked, and switching is a config change, not a rewrite.
+- With SIE: `extract` with **GLM-OCR** reads screenshot/receipt images; `extract` (GLiNER) enriches payment entities; `encode` (BAAI/bge-m3) + `score` (cross-encoder rerank, sigmoid-normalised) drive semantic ledger matching, blended into the same confidence score. This mirrors Superlinked’s official Serverless demo (OCR → GLiNER fields, ~$0.0003/receipt).
+- Without a key: a **clearly labelled local fallback** (deterministic extraction + token/flat/amount matching) runs the identical pipeline offline. Every result records per-capability backends (`ocr`, `extract`: sie/empty/fallback, `matching`: sie-encode+rerank/sie-encode/local-fallback) and a top-level `"backend"` that claims `"sie"` only when an SIE capability actually contributed data to that result — SIE usage is never faked, partial SIE failures degrade the labels honestly, and switching is a config change, not a rewrite.
+- Secret hygiene: `.env` is gitignored (`.env.example` carries placeholders only). If a key is ever committed, revoke it in the SIE console immediately.
 
-Current state (2 Dec 2026): demo verified end-to-end on the labelled local fallback (23/23 tests); SIE Serverless signup in flight — the live SIE run lands as soon as the API key is issued, and this section will be updated with its verified output.
+Current state (2 Dec 2026): demo verified end-to-end on the labelled local fallback (42/42 tests); SIE Serverless signup in flight — the live SIE run lands as soon as the API key is issued, and this section will be updated with its verified output. [FLIP AFTER LIVE SIE RUN: replace this paragraph with the live-run date, per-capability backends observed, and the console screenshot path.]
 
 The demo video's frames are programmatic renders of genuine `./demo.sh` output (real evidence lines, confidences and replies), not a screen recording — every number in it reproduces from the repo.
 
@@ -36,7 +37,7 @@ The demo video's frames are programmatic renders of genuine `./demo.sh` output (
 
 ```bash
 ./demo.sh                                  # 6 cases -> JSON + replies
-python3 -m unittest discover -s tests -v   # 23 tests
+python3 -m unittest discover -s tests -v   # 42 tests
 python3 -m rentagent.webhook --selftest     # WhatsApp webhook round-trip
 python3 -m rentagent.agent --ledger data/ledger.json --cases data/cases.json
 # with SIE:
@@ -45,15 +46,18 @@ SIE_API_KEY=... python3 -m rentagent.agent --ledger data/ledger.json --cases dat
 
 No dependencies for the fallback path (Python 3.11+ stdlib). SIE path needs `pip install sie-sdk`.
 
-## The 5 demo cases
+## The 6 demo cases
 
 | Case | Format | Language | What happens |
 |---|---|---|---|
-| case-1 | text | English | Priya (B-101) pays ₹10,700 via UPI + UTR → credited, balance ₹0 |
-| case-2 | voice transcript | Hinglish | "Ramesh… 204 wale flat… barah hazar paanch sau" → messy match to Ramesh Gupta (A-204) with evidence → credited |
+| case-1 | text | English | Priya (B-101) pays ₹10,700 via UPI + UTR → credited, bank-confirmed, balance ₹0 |
+| case-2 | voice transcript | Hinglish | "Ramesh… 204 wale flat… barah hazar paanch sau" → messy match to Ramesh Gupta (A-204) with evidence (0.70) → credited, provisional (bank confirmation pending) |
 | case-3 | receipt photo text | Hindi | Sunita (C-402) pays ₹8,000 cash of ₹9,000 → partial, ₹1,000 carried, Hindi reply |
 | case-4 | text | Hinglish | "bhaiya paise bhej diye hain, dekh lena" → no confident match → agent asks for flat + amount |
 | case-5 | UPI screenshot text | English | Same UTR as case-1 → duplicate detected → held for human review, ledger unchanged |
+| case-6 | screenshot image | English record, Hinglish reply | UPI screenshot PNG → OCR (SIE GLM-OCR when configured; labelled local text-adapter offline) → Amit Patel (A-305) ₹14,500 → credited, bank-confirmed |
+
+Demo summary: `{cases 6, paid 3, partial 1, asked 1, held 1, replies 4, credits_confirmed 2, credits_provisional 1, utrs_in_statement 3, bank_credits_unclaimed 1, reminders_drafted 2}`. The bank-first sweep proposes Rahul Mehta (B-207) for the silent ₹11,800 statement credit and holds it for manager confirmation; reminder drafts are generated for Sunita's ₹1,000 remainder and Rakesh's unpaid ₹7,900, held for the manager to send.
 
 ## What already exists — and the gap
 
@@ -63,20 +67,25 @@ What ours handles that they don't: **unstructured WhatsApp reality** — Hinglis
 
 ## Files
 
-- `rentagent/extract.py` — 3-format, multilingual structured extraction
-- `rentagent/matching.py` — ledger matching with confidence + evidence (SIE encode/score when configured)
-- `rentagent/rules.py` — collection rules + guard check
-- `rentagent/reply.py` — English/Hinglish/Hindi replies
-- `rentagent/sie.py` — SIE client (env-configured)
+- `rentagent/extract.py` — 4-format, multilingual structured extraction (incl. Hindi number words 1–99, invalid-date guard)
+- `rentagent/matching.py` — ledger matching with confidence + evidence (SIE encode/score when configured, per-capability backend labels)
+- `rentagent/rules.py` — collection rules + guard check (month-aware late fee, charged once per billing month)
+- `rentagent/reply.py` — English/Hinglish/Hindi replies (per-flag held wording, localized provisional sentence, reminder drafts)
+- `rentagent/reconcile.py` — bank-statement settlement reconciliation + bank-first sweep + due reminders
+- `rentagent/ocr.py` — screenshot/receipt image ingestion (SIE GLM-OCR; labelled local text-adapter fallback)
+- `rentagent/webhook.py` — WhatsApp webhook endpoint (persistent JSON ledger store, verification handshake, signature check)
+- `rentagent/sie.py` — SIE client (env-configured, per-capability status tracking)
 - `rentagent/agent.py` — pipeline + CLI
 - `data/ledger.json` — sample tenant ledger (6 tenants)
-- `data/cases.json` — the 5 demo cases
-- `tests/test_rentagent.py` — 23 tests
-- `CONCEPT.md`, `PITCH.md`, `RESEARCH.md` — concept, pitch, research
+- `data/cases.json` — the 6 demo cases
+- `data/bank_statement.csv` — sample bank statement (3 credits, incl. one silent credit for the sweep)
+- `tests/test_rentagent.py` — 42 tests
+- `build_deck_v3.py` — regenerates `demo-deck.pptx` (9 slides)
+- `CONCEPT.md`, `PITCH.md`, `RESEARCH.md`, `SUBMISSION.md` — concept, pitch, research, submission pack
 
-## Roadmap to submission (7 Dec)
+## Status (2 Dec 2026)
 
-Live SIE run with event credits → real voice-note transcription + receipt OCR via SIE → WhatsApp webhook wiring → demo video → submit.
+Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, demo video (179.4s, 1080p), 9-slide deck. Next: live SIE run with event credits as soon as the API key is issued → console screenshot → submit by 7 Dec 2026.
 
 ## Screenshots
 

@@ -3,7 +3,10 @@
 Rules (ledger-configured): due day 5, grace 2 days, late fee ₹200.
 Outcomes: paid, paid_with_credit (overpayment), partial (balance
 carried), duplicate_hold (reference already recorded), late fee added
-when payment lands after the grace window.
+when payment lands after the billing month's grace deadline. The fee
+is charged once per tenant per billing month: a late partial followed
+by a late remainder pays it once, and a payment on the 1st of the
+next month for last month's dues is still late.
 
 Guard: an outgoing reply is HELD for human review when flagged —
 duplicate payment, dispute language, or a wildly over-due amount.
@@ -13,10 +16,25 @@ duplicates.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date
 
 _DISPUTE_WORDS = ["galat", "wrong", "dispute", "nahi diya", "not paid",
                   "fraud", "shikayat", "complaint"]
+
+
+def _billing_deadline(ledger: dict, pay_date: date) -> tuple[date, str]:
+    """Grace deadline for the ledger's billing month (year-month aware).
+
+    Falls back to the payment's own month when the ledger carries no
+    billing month. The deadline day is capped at the month's last day.
+    """
+    due_day = ledger.get("due_day", 5)
+    grace = ledger.get("grace_days", 2)
+    month_label = ledger.get("month") or pay_date.strftime("%Y-%m")
+    year, month = (int(part) for part in month_label.split("-")[:2])
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(due_day + grace, last_day)), month_label
 
 
 def apply_rules(record: dict, tenant: dict, ledger: dict) -> dict:
@@ -34,6 +52,7 @@ def apply_rules(record: dict, tenant: dict, ledger: dict) -> dict:
         return {
             "outcome": "duplicate_hold",
             "late_fee_inr": 0,
+            "late_fee_month": None,
             "balance_after_inr": due_total,
             "credit_after_inr": tenant.get("credit_inr", 0),
             "flags": ["duplicate_payment"],
@@ -45,15 +64,18 @@ def apply_rules(record: dict, tenant: dict, ledger: dict) -> dict:
         return {
             "outcome": "ask_amount",
             "late_fee_inr": 0,
+            "late_fee_month": None,
             "balance_after_inr": due_total,
             "credit_after_inr": tenant.get("credit_inr", 0),
             "flags": ["missing_amount"],
             "note": "No amount could be extracted; ask the tenant.",
         }
 
-    due_day = ledger.get("due_day", 5)
-    grace = ledger.get("grace_days", 2)
-    late_fee = ledger.get("late_fee_inr", 200) if pay_date.day > due_day + grace else 0
+    deadline, billing_month = _billing_deadline(ledger, pay_date)
+    already_charged = tenant.get("late_fee_charged_for") == billing_month
+    late_fee = (ledger.get("late_fee_inr", 200)
+                if pay_date > deadline and not already_charged else 0)
+    late_fee_month = billing_month if late_fee else None
     effective_due = due_total + late_fee
 
     flags = []
@@ -69,6 +91,7 @@ def apply_rules(record: dict, tenant: dict, ledger: dict) -> dict:
         return {
             "outcome": "partial",
             "late_fee_inr": late_fee,
+            "late_fee_month": late_fee_month,
             "balance_after_inr": effective_due - amount,
             "credit_after_inr": tenant.get("credit_inr", 0),
             "flags": flags,
@@ -79,6 +102,7 @@ def apply_rules(record: dict, tenant: dict, ledger: dict) -> dict:
         return {
             "outcome": "paid_with_credit",
             "late_fee_inr": late_fee,
+            "late_fee_month": late_fee_month,
             "balance_after_inr": 0,
             "credit_after_inr": tenant.get("credit_inr", 0) + (amount - effective_due),
             "flags": flags,
@@ -87,6 +111,7 @@ def apply_rules(record: dict, tenant: dict, ledger: dict) -> dict:
     return {
         "outcome": "paid",
         "late_fee_inr": late_fee,
+        "late_fee_month": late_fee_month,
         "balance_after_inr": 0,
         "credit_after_inr": tenant.get("credit_inr", 0),
         "flags": flags,

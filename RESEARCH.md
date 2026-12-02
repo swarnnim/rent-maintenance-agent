@@ -1,6 +1,6 @@
 # Research — Infer-a-Thon X SWOC starter (1 Dec 2026)
 
-## Event facts (from Sam's registration record + event page)
+## Event facts (from Swarnnim's registration record + event page)
 
 - Geek Room × Superlinked. Swarnnim Agnihotri registered solo 1 Dec 2026 (Luma
   "You're In", 1,014 going at registration). Free.

@@ -19,7 +19,7 @@ Businesses in India. Solo: Swarnnim Agnihotri.
 - [ ] Kiro $20 credits RSVP (form opens after 3 Dec, closes 5 Dec) —
       optional build help, not required by the project.
 - [ ] Shortlist → mentoring 12 Dec; finalists 14–15 Dec; finals
-      20 Dec live pitch (5 teams/track).
+      20 Dec live pitch (5 teams/track; pitch-ready by 17 Dec).
 
 ## 3-minute live pitch (20 Dec finals)
 
@@ -29,34 +29,43 @@ send 'bhaiya paise bhej diye', a voice note, or a photo of a receipt.
 Someone reads each one, guesses which flat it belongs to, and updates
 a notebook. Duplicates get credited twice. Partials get lost."
 
-**0:30–1:00 — The agent.** "Our agent runs that loop. It reads three
-formats — text, voice-note transcripts, receipt and screenshot text —
-in English, Hinglish and Hindi. It extracts a structured record,
-matches it to the tenant ledger showing its evidence, applies the
-collection rules, and replies in the tenant's language — with a guard
-that holds risky replies for a human."
+**0:30–1:00 — The agent.** "Our agent runs that loop. It reads four
+formats — text, voice-note transcripts, receipt text, and screenshot
+images — in English, Hinglish and Hindi. It extracts a structured
+record, matches it to the tenant ledger showing its evidence, applies
+the collection rules, reconciles every UTR against the bank
+statement, and replies in the tenant's language — with a guard that
+holds risky replies for a human."
 
 **1:00–2:15 — Live demo, 6 cases.** (Run `./demo.sh`; narrate.)
-1. Priya's UPI text with UTR → credited, English confirmation.
+1. Priya's UPI text with UTR → credited, bank-confirmed, English
+   confirmation.
 2. Ramesh's voice note — "204 wale flat se, barah hazar paanch sau" →
-   matched to Ramesh Gupta, A-204; show the evidence line.
+   matched to Ramesh Gupta, A-204 at 0.70; show the evidence line.
+   Credited but provisional — "a UTR is only money when the bank says
+   so."
 3. Sunita's Hindi paper receipt, ₹8,000 of ₹9,000 → partial, ₹1,000
    carried, Hindi reply.
 4. "bhaiya paise bhej diye hain, dekh lena" → the agent asks for flat
    and amount. It does not guess with people's money.
 5. Priya's screenshot with the same UTR → duplicate caught, reply
    held for human review, ledger untouched. Show the JSON.
+6. Amit's UPI screenshot image → OCR → ₹14,500 credited,
+   bank-confirmed. Then the bonus beat: the bank-first sweep finds
+   Rahul's silent ₹11,800 credit, proposes the match, and holds it
+   for the manager — never auto-credits.
 
 **2:15–2:45 — Why SIE + why now.** "The messy part — names, aliases,
-spoken amounts — is semantic. SIE's extraction and embedding/rerank
-matching do that work; deterministic rules do the money. MyGate and
+spoken amounts, screenshot reading — is semantic. SIE's GLM-OCR,
+GLiNER extraction and bge-m3 embedding/rerank matching do that work
+at ≈$0.0003 a receipt; deterministic rules do the money. MyGate and
 ADDA assume tenants pay inside an app. Ours works where collection
 actually happens: WhatsApp, in the tenant's language."
 
-**2:45–3:00 — Close.** "Five cases, three formats, three languages,
-zero wrong credits. Next: live voice transcription and receipt OCR
-through SIE, and a WhatsApp webhook so a real society can run it this
-month. Thank you."
+**2:45–3:00 — Close.** "Six cases, four formats, three languages,
+42 tests, zero wrong credits. Next: one pilot society running
+January collections with us. Swarnnim Agnihotri, solo — the repo is
+public; run the demo and check every number. Thank you."
 
 ## Judge Q&A prep
 
@@ -65,12 +74,18 @@ month. Thank you."
   over WhatsApp with voice notes and paper receipts; that's the gap.
 - **"What if the match is wrong?"** — Confidence threshold + ambiguity
   margin; below it the agent asks. Every match shows evidence; money
-  rules are deterministic and unit-tested (23 tests).
-- **"Where is SIE actually used?"** — Extraction entities + embedding/
-  rerank ledger matching, behind `SIE_API_KEY`; the repo labels the
-  backend in every output and the fallback is never passed off as SIE.
+  rules are deterministic and unit-tested (42 tests).
+- **"Where is SIE actually used?"** — GLM-OCR image reading + GLiNER
+  extraction entities + bge-m3 embedding/rerank ledger matching,
+  behind `SIE_API_KEY`; the repo labels per-capability backends in
+  every output and the fallback is never passed off as SIE.
 - **"Does it handle late/partial/duplicate?"** — Yes: grace + ₹200
-  late fee, partial carry-forward, UTR duplicate hold, overpayment
-  credit — each covered by a test.
+  late fee (once per billing month), partial carry-forward, UTR
+  duplicate hold, overpayment credit, bank-amount mismatch hold —
+  each covered by a test.
+- **"Tenant pays silently, no message?"** — The bank-first sweep
+  surfaces the unclaimed statement credit with a proposed match and
+  holds it for the manager; unpaid tenants get reminder drafts held
+  for the manager to send.
 - **"Languages?"** — English, Hinglish (incl. Hindi number words),
   Hindi Devanagari today; SIE's multilingual models extend it.

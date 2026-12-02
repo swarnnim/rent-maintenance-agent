@@ -31,12 +31,15 @@ and duplicates get credited twice.
 
 ## The agent loop
 
-Read (3 formats, English/Hinglish/Hindi) → extract a typed payment
+Read (4 formats, English/Hinglish/Hindi) → extract a typed payment
 record → match to the ledger with confidence + evidence shown → apply
-collection rules (due day 5, grace 2 days, ₹200 late fee, partial
-carry-forward, duplicate hold, overpayment credit) → guard-check the
-reply (flagged → human review) → reply in the tenant's language →
-emit structured JSON + updated ledger.
+collection rules (due day 5, grace 2 days, ₹200 late fee charged once
+per billing month, partial carry-forward, duplicate hold, overpayment
+credit) → reconcile against the bank statement (confirmed /
+provisional / mismatch-held) and sweep for silent bank credits →
+guard-check the reply (flagged → human review, wording per flag) →
+reply in the tenant's language → emit structured JSON + updated
+ledger + reminder drafts held for the manager.
 
 Two behaviours are deliberate and demo'd: when the evidence is weak
 the agent **asks** rather than guessing (a wrong credit is worse than
@@ -49,20 +52,22 @@ for a human instead of auto-sent.
   money changing hands, Hindi/Hinglish + English, real business rules.
 - Every mandatory element maps to a visible demo beat (see README
   table): 6 cases, 4 formats, messy match with evidence, ask, holdback.
-- The core is deterministic and testable (23 unit tests), so the demo
+- The core is deterministic and testable (42 unit tests), so the demo
   cannot hallucinate a credit; SIE provides the semantic layer
   (extraction + embedding/rerank matching) where it genuinely helps —
   messy names and references — exactly the part rules can't do alone.
 - It reuses proven strengths: structured extraction with distractor
-  discipline (from Sam's notice/deadline agents), rule engines, and
-  guarded outputs.
+  discipline (from Swarnnim's notice/deadline agents), rule engines,
+  and guarded outputs.
 
 ## SIE usage plan (mandatory)
 
+- `extract` (GLM-OCR) — reads UPI-screenshot/receipt images into text.
 - `extract` (GLiNER, multilingual) — payment entities from raw text,
   enriching the deterministic record.
-- `encode` (MiniLM; bge-m3 for Hindi at scale) + `score` (cross-encoder
-  rerank) — semantic ledger matching for messy names/aliases/flats.
+- `encode` (BAAI/bge-m3) + `score` (cross-encoder rerank,
+  sigmoid-normalised) — semantic ledger matching for messy
+  names/aliases/flats, labelled per capability in every result.
 - SIE transcription / image understanding — real voice notes and
   receipt photos at the next iteration (the prototype consumes their
   text form; the swap point is the input adapter).

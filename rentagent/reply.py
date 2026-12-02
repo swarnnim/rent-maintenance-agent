@@ -1,18 +1,151 @@
-"""Tenant-language replies (English / Hinglish / Hindi)."""
+"""Tenant-language replies (English / Hinglish / Hindi).
+
+Held replies are worded per guard flag — a disputing tenant never
+receives duplicate wording. The provisional-settlement sentence is
+localized and sits before the society sign-off. The month named in a
+reply comes from the payment record's date, never a hardcoded month.
+"""
 
 from __future__ import annotations
 
-_MONTH_NAMES = {
-    "english": "December", "hinglish": "December", "hindi": "दिसंबर",
+_MONTHS_EN = ["January", "February", "March", "April", "May", "June",
+              "July", "August", "September", "October", "November",
+              "December"]
+_MONTHS_HI = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून",
+              "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"]
+
+_SIGN_OFFS = (" — Shree Heights Society", " — श्री हाइट्स सोसायटी")
+
+_PROVISIONAL = {
+    "english": ("Bank confirmation for your UTR is still pending; "
+                "we will confirm once it reflects."),
+    "hinglish": ("Aapke UTR ki bank confirmation abhi pending hai; "
+                 "bank mein dikhte hi hum confirm kar denge."),
+    "hindi": ("आपके UTR की बैंक पुष्टि अभी लंबित है; बैंक में दिखते ही "
+              "हम पुष्टि कर देंगे।"),
 }
+
+
+def _month_name(language: str, record: dict, month_label: str) -> str:
+    """Month name from the record date (falls back to the label)."""
+    month_num = None
+    raw = (record or {}).get("date") or ""
+    try:
+        month_num = int(raw[5:7])
+    except (ValueError, IndexError):
+        month_num = None
+    if month_num is None or not 1 <= month_num <= 12:
+        try:
+            month_num = int(month_label[5:7])
+        except (ValueError, IndexError):
+            month_num = 12
+    if language == "hindi":
+        return _MONTHS_HI[month_num - 1]
+    return _MONTHS_EN[month_num - 1]
 
 
 def _fmt(amount: int | None) -> str:
     return f"₹{amount:,}" if amount is not None else "₹—"
 
 
+def _held_text(language: str, first: str, amount, ref: str,
+               flags: list[str], outcome: str) -> str:
+    """Held-reply wording chosen by the flag that held it."""
+    if "settlement_mismatch" in flags or outcome == "settlement_mismatch_hold":
+        texts = {
+            "english": (f"Thank you, {first}. We received your payment "
+                        f"details for {_fmt(amount)} (ref {ref}), but the "
+                        "bank amount differs from the amount shared. We "
+                        "are verifying it and will confirm shortly. "
+                        "— Shree Heights Society"),
+            "hinglish": (f"Dhanyavaad {first} ji. Aapke {_fmt(amount)} "
+                         f"(ref {ref}) payment ki jaankari mil gayi hai, "
+                         "lekin bank ki rakam aapki batayi rakam se alag "
+                         "hai. Hum verify karke jald confirm karenge. "
+                         "— Shree Heights Society"),
+            "hindi": (f"धन्यवाद {first} जी। आपके {_fmt(amount)} "
+                      f"(संदर्भ {ref}) भुगतान की जानकारी मिली है, लेकिन "
+                      "बैंक की राशि आपके द्वारा बताई गई राशि से भिन्न है। "
+                      "हम सत्यापन करके शीघ्र पुष्टि करेंगे। "
+                      "— श्री हाइट्स सोसायटी"),
+        }
+    elif "duplicate_payment" in flags or outcome == "duplicate_hold":
+        texts = {
+            "english": (f"Thank you, {first}. We received your payment of "
+                        f"{_fmt(amount)} (ref {ref}). It matches an earlier "
+                        "entry, so our team is verifying it and will "
+                        "confirm shortly. — Shree Heights Society"),
+            "hinglish": (f"Dhanyavaad {first} ji. Aapka {_fmt(amount)} ka "
+                         f"payment (ref {ref}) mil gaya hai. Yeh pehle ki "
+                         "entry se milta hai, isliye hamari team verify "
+                         "karke jald confirm karegi. "
+                         "— Shree Heights Society"),
+            "hindi": (f"धन्यवाद {first} जी। आपका {_fmt(amount)} का भुगतान "
+                      f"(संदर्भ {ref}) मिला है। यह पिछली प्रविष्टि से मेल "
+                      "खाता है, इसलिए हमारी टीम सत्यापन करके शीघ्र पुष्टि "
+                      "करेगी। — श्री हाइट्स सोसायटी"),
+        }
+    elif "dispute_language" in flags:
+        texts = {
+            "english": (f"Thank you, {first}. We have noted your concern "
+                        f"about the payment of {_fmt(amount)} (ref {ref}). "
+                        "Our team will review it and respond shortly. "
+                        "— Shree Heights Society"),
+            "hinglish": (f"Dhanyavaad {first} ji. Aapki {_fmt(amount)} "
+                         f"(ref {ref}) payment ko lekar chinta note kar li "
+                         "gayi hai. Hamari team review karke jald jawab "
+                         "degi. — Shree Heights Society"),
+            "hindi": (f"धन्यवाद {first} जी। {_fmt(amount)} "
+                      f"(संदर्भ {ref}) भुगतान को लेकर आपकी चिंता नोट कर "
+                      "ली गई है। हमारी टीम समीक्षा करके शीघ्र उत्तर देगी। "
+                      "— श्री हाइट्स सोसायटी"),
+        }
+    elif "amount_far_above_due" in flags:
+        texts = {
+            "english": (f"Thank you, {first}. We received {_fmt(amount)} "
+                        f"(ref {ref}), which is higher than the dues on "
+                        "your account. We are verifying it before "
+                        "crediting and will confirm shortly. "
+                        "— Shree Heights Society"),
+            "hinglish": (f"Dhanyavaad {first} ji. Aapka {_fmt(amount)} "
+                         f"(ref {ref}) payment mil gaya hai, jo aapke "
+                         "khaate ki dues se zyada hai. Credit karne se "
+                         "pehle hum verify karke jald confirm karenge. "
+                         "— Shree Heights Society"),
+            "hindi": (f"धन्यवाद {first} जी। आपका {_fmt(amount)} "
+                      f"(संदर्भ {ref}) भुगतान मिला है, जो आपके खाते की "
+                      "देय राशि से अधिक है। जमा करने से पहले हम सत्यापन "
+                      "करके शीघ्र पुष्टि करेंगे। — श्री हाइट्स सोसायटी"),
+        }
+    else:
+        texts = {
+            "english": (f"Thank you, {first}. We received your payment of "
+                        f"{_fmt(amount)} (ref {ref}). It is under review "
+                        "and our team will confirm shortly. "
+                        "— Shree Heights Society"),
+            "hinglish": (f"Dhanyavaad {first} ji. Aapka {_fmt(amount)} ka "
+                         f"payment (ref {ref}) mil gaya hai. Yeh review "
+                         "mein hai aur hamari team jald confirm karegi. "
+                         "— Shree Heights Society"),
+            "hindi": (f"धन्यवाद {first} जी। आपका {_fmt(amount)} का भुगतान "
+                      f"(संदर्भ {ref}) मिला है। यह समीक्षा में है और "
+                      "हमारी टीम शीघ्र पुष्टि करेगी। — श्री हाइट्स सोसायटी"),
+        }
+    return texts[language]
+
+
+def _with_provisional(text: str, language: str) -> str:
+    """Insert the localized provisional sentence before the sign-off."""
+    sentence = _PROVISIONAL[language]
+    for sign_off in _SIGN_OFFS:
+        if text.endswith(sign_off):
+            return text[: -len(sign_off)] + " " + sentence + sign_off
+    return text + " " + sentence
+
+
 def compose_reply(record: dict, tenant: dict | None, rule: dict,
-                  guard: dict, month_label: str = "2026-12") -> dict:
+                  guard: dict, month_label: str = "2026-12",
+                  settlement: str | None = None) -> dict:
     """Return {language, text, status} — status: sent | held_for_review | ask."""
     language = (tenant or {}).get("language") or record["language"]
     name = (tenant or {}).get("name", "")
@@ -37,24 +170,13 @@ def compose_reply(record: dict, tenant: dict | None, rule: dict,
         return {"language": language, "text": texts[language], "status": "ask"}
 
     if guard["decision"] == "held_for_review":
-        texts = {
-            "english": (f"Thank you, {first}. We received your payment of "
-                        f"{_fmt(amount)} (ref {ref}). It matches an earlier "
-                        "entry, so our team is verifying it and will confirm "
-                        "shortly. — Shree Heights Society"),
-            "hinglish": (f"Dhanyavaad {first} ji. Aapka {_fmt(amount)} ka payment "
-                         f"(ref {ref}) mil gaya hai. Yeh pehle ki entry se milta "
-                         "hai, isliye hamari team verify karke jald confirm "
-                         "karegi. — Shree Heights Society"),
-            "hindi": (f"धन्यवाद {first} जी। आपका {_fmt(amount)} का भुगतान "
-                      f"(संदर्भ {ref}) मिला है। यह पिछली प्रविष्टि से मेल खाता "
-                      "है, इसलिए हमारी टीम सत्यापन करके शीघ्र पुष्टि करेगी। "
-                      "— श्री हाइट्स सोसायटी"),
-        }
-        return {"language": language, "text": texts[language],
+        flags = list(guard.get("flags") or []) + list(rule.get("flags") or [])
+        return {"language": language,
+                "text": _held_text(language, first, amount, ref, flags,
+                                   outcome),
                 "status": "held_for_review"}
 
-    month = _MONTH_NAMES[language]
+    month = _month_name(language, record, month_label)
     if outcome == "partial":
         texts = {
             "english": (f"Thank you, {first}. We received {_fmt(amount)} towards "
@@ -104,4 +226,40 @@ def compose_reply(record: dict, tenant: dict | None, rule: dict,
                       f"({month} किराया + रखरखाव, {mode}, संदर्भ {ref})"
                       f"{late_note}। अब आपका शेष ₹0 है। — श्री हाइट्स सोसायटी"),
         }
-    return {"language": language, "text": texts[language], "status": "sent"}
+    text = texts[language]
+    if settlement == "provisional":
+        text = _with_provisional(text, language)
+    return {"language": language, "text": text, "status": "sent"}
+
+
+def compose_reminder(tenant: dict, month_label: str = "2026-12") -> dict:
+    """Due-date reminder draft for an unpaid tenant.
+
+    Drafts are held for the manager to send — the agent never
+    auto-sends reminders.
+    """
+    language = tenant.get("language") or "english"
+    first = (tenant.get("name") or "").split()[0] if tenant.get("name") else ""
+    balance = tenant.get("balance_due_inr", 0)
+    month = _month_name(language, {"date": f"{month_label}-01"}, month_label)
+    texts = {
+        "english": (f"Hello {first}, this is a gentle reminder that "
+                    f"{_fmt(balance)} towards {month} rent + maintenance "
+                    f"for flat {tenant.get('flat', '')} is still due. "
+                    "Please pay at your earliest convenience. "
+                    "— Shree Heights Society"),
+        "hinglish": (f"Namaste {first} ji, ek chhota sa reminder — flat "
+                     f"{tenant.get('flat', '')} ka {month} rent + "
+                     f"maintenance {_fmt(balance)} abhi baki hai. Kripya "
+                     "jald jama kar dein. — Shree Heights Society"),
+        "hindi": (f"नमस्ते {first} जी, एक छोटा सा स्मरण — फ्लैट "
+                  f"{tenant.get('flat', '')} का {month} किराया + रखरखाव "
+                  f"{_fmt(balance)} अभी बाकी है। कृपया जल्द जमा करें। "
+                  "— श्री हाइट्स सोसायटी"),
+    }
+    return {"tenant_id": tenant.get("tenant_id"),
+            "flat": tenant.get("flat"),
+            "language": language,
+            "text": texts[language],
+            "balance_due_inr": balance,
+            "status": "draft_held_for_manager_send"}
