@@ -16,8 +16,8 @@ from __future__ import annotations
 import math
 import os
 
-ENCODE_MODEL = "BAAI/bge-m3"  # confirmed served on SIE Serverless (official demo video, 1 Dec 2026)
-RERANK_MODEL = "BAAI/bge-reranker-v2-m3"  # multilingual reranker (SIE docs/demo 2 Dec 2026)
+ENCODE_MODEL = "BAAI/bge-m3"  # verified live on SIE Serverless, 2 Dec 2026
+RERANK_MODEL = "Qwen/Qwen3-Reranker-0.6B"  # verified live 2 Dec 2026 (bge-reranker-v2-m3 is not in the Serverless catalog)
 EXTRACT_MODEL = "urchade/gliner_multi-v2.1"
 EXTRACT_LABELS = ["person", "money", "date", "flat number", "payment reference"]
 
@@ -89,14 +89,26 @@ class SieClient:
         return vectors
 
     def rerank(self, query: str, candidates: list[str]) -> list[float] | None:
-        """Cross-encoder scores aligned to candidates; None on failure."""
+        """Scores in [0, 1] aligned to candidates; None on failure.
+
+        The Serverless score response carries `item_id` ("item-<index>")
+        plus a `rank` (sorted position) — alignment must use item_id,
+        not rank. Qwen3-Reranker returns probabilities already in
+        [0, 1]; logit-style models are sigmoid-normalised.
+        """
         try:
             items = [self._Item(text=c) for c in candidates]
             result = self._client.score(
                 RERANK_MODEL, self._Item(text=query), items)
-            scores = [float("-inf")] * len(candidates)
+            raw = [float("-inf")] * len(candidates)
             for entry in result["scores"]:
-                scores[entry["rank"]] = float(entry["score"])
+                idx = int(str(entry["item_id"]).rsplit("-", 1)[-1])
+                raw[idx] = float(entry["score"])
+            finite = [s for s in raw if s != float("-inf")]
+            if finite and all(0.0 <= s <= 1.0 for s in finite):
+                scores = [s if s != float("-inf") else 0.0 for s in raw]
+            else:
+                scores = [sigmoid(s) for s in raw]
             self.capabilities["rerank"] = True
             return scores
         except Exception as exc:
@@ -113,9 +125,10 @@ class SieClient:
             fmt = p.suffix.lower().lstrip(".") or "png"
             if fmt == "jpg":
                 fmt = "jpeg"
-            # Verified shape (official SIE demo): raw bytes + format.
+            # Verified live 2 Dec 2026: raw bytes + format; the OCR
+            # text returns as entities[0] with label "markdown".
             item = self._Item(images=[{"data": p.read_bytes(), "format": fmt}])
-            result = self._client.extract(OCR_MODEL, item, labels=[])
+            result = self._client.extract(OCR_MODEL, item)
             if isinstance(result, dict):
                 if result.get("text"):
                     self.capabilities["ocr"] = True

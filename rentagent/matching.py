@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from .sie import SieClient, cosine, sigmoid
+from .sie import SieClient, cosine
 
 ACCEPT_THRESHOLD = 0.60
 AMBIGUITY_MARGIN = 0.15
@@ -77,11 +77,9 @@ def match_tenant(record: dict, ledger: dict,
             for idx, (tenant, vec) in enumerate(zip(tenants, profile_vecs)):
                 sim = cosine(query_vec, vec)
                 if rerank_scores is not None:
-                    # Cross-encoder scores are unbounded logits: sigmoid
-                    # maps them monotonically to (0, 1). 1/(1+abs(s))
-                    # would conflate strongly negative with strongly
-                    # positive scores.
-                    sim = 0.5 * sim + 0.5 * sigmoid(rerank_scores[idx])
+                    # sie.rerank returns scores already in [0, 1]
+                    # (probabilities as-is, logits sigmoid-normalised).
+                    sim = 0.5 * sim + 0.5 * rerank_scores[idx]
                 semantic[tenant["tenant_id"]] = round(sim, 4)
             backend = ("sie-encode+rerank" if rerank_scores is not None
                        else "sie-encode")

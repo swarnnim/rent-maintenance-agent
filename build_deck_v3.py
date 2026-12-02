@@ -4,7 +4,7 @@
 Angle: "The Financial Agent That Asks Instead of Hallucinating."
 Numbers are from the real ./demo.sh run (6 cases) and the test suite (42/42).
 SIE wording is conditional until the live run lands; flip the
-"live run pending" footnotes (slides 3 and 5) after it. [FLIP AFTER LIVE SIE RUN]
+live-run footnotes (slides 3 and 5) — updated 2 Dec 2026 after the verified live run.
 """
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -121,7 +121,7 @@ text(s, 0.85, 6.15, 11.6, 0.7, "The workflow exists. The ledger loop doesn't. Th
 # 3 — Solution loop
 s = base("One loop: WhatsApp in, correct ledger out", "Read → Extract → Match → Decide + Reconcile → Reply — behind a real WhatsApp webhook")
 steps = [
-    ("READ", "Text, voice transcripts, receipt text, screenshot images (SIE GLM-OCR when configured)"),
+    ("READ", "Text, voice transcripts, receipt text, screenshot images (SIE GLM-OCR, live 2 Dec)"),
     ("EXTRACT", "GLiNER pulls amount, flat, UTR, date — incl. Hindi number words"),
     ("MATCH", "bge-m3 + rerank finds the tenant; evidence shown, confidence scored"),
     ("DECIDE", "Deterministic rules + bank reconciliation: confirmed / provisional / held"),
@@ -138,15 +138,15 @@ text(s, 0.85, 5.15, 11.6, 1.6, [
     ("Semantic understanding where language is messy. Deterministic rules where money moves.", {"bold": True, "size": 20}),
     "SIE does the reading and matching; code — not a model — decides credits. That split is the product.",
 ], size=17, color=SLATE)
-# [FLIP AFTER LIVE SIE RUN] replace with the live-run date + backend evidence.
-text(s, 0.85, 6.85, 11.6, 0.4, "SIE live run pending key issuance — every result labels its backend; the local fallback is never passed off as SIE.", size=12.5, color=SLATE, italic=True)
+# Live run done 2 Dec 2026 — footnote states the verified backend evidence.
+text(s, 0.85, 6.85, 11.6, 0.4, "Live SIE run 2 Dec 2026: backend sie on all 6 cases (GLM-OCR + GLiNER + bge-m3/Qwen3 rerank) — every result labels its backend; the local fallback is never passed off as SIE.", size=12.5, color=SLATE, italic=True)
 
 # 4 — Language & format breadth (real case material)
 s = base("Native handling of how India actually pays", "English · Hinglish · Hindi (Devanagari) — 4 input formats, all in the demo")
 cases = [
     ("CASE 2 · voice note", "\"bhaiya main Ramesh bol raha hu 204 wale flat se, maine barah hazar paanch sau bhej diye hain UPI se…\"", "→ ₹12,500 · flat A-204 · matched 0.70 with evidence", GREEN),
     ("CASE 3 · Hindi receipt", "\"श्री हाइट्स सोसायटी रसीद · नाम: सुनीता वर्मा, फ्लैट C-402 · राशि: ₹8,000 नकद\"", "→ partial ₹8,000 of ₹9,000 · ₹1,000 carried · Hindi reply", AMBER),
-    ("CASE 6 · screenshot image", "UPI success screen (PNG) → OCR (SIE GLM-OCR when configured) → structured fields", "→ ₹14,500 · Amit Patel A-305 · bank-confirmed", TEAL),
+    ("CASE 6 · screenshot image", "UPI success screen (PNG) → OCR (SIE GLM-OCR, live 2 Dec) → structured fields", "→ ₹14,500 · Amit Patel A-305 · bank-confirmed", TEAL),
 ]
 for i, (h, msg, out, col) in enumerate(cases):
     y = 1.95 + i * 1.62
@@ -172,8 +172,8 @@ text(s, 1.1, 5.0, 11.1, 1.3, [
     ("Cost per receipt ≈ $0.0003 — the $20 Serverless grant covers ~66,000 receipts.", {"bold": True, "size": 19, "color": TEAL}),
     "Small task models, no LLM in the money path: cheaper, faster, and auditable. Backend is labelled per capability in every result — SIE usage is never faked.",
 ], size=15, color=SLATE)
-# [FLIP AFTER LIVE SIE RUN] add the live-run date + console screenshot.
-text(s, 0.85, 6.6, 11.6, 0.4, "SIE Serverless pricing per Superlinked demo: OCR $0.00025 + GLiNER $0.00002 ≈ $0.0003/receipt. Live run pending key issuance.", size=12.5, color=SLATE, italic=True)
+# Live run done 2 Dec 2026 — evidence in LIVE_SIE_RUN_2026-12-02.md.
+text(s, 0.85, 6.6, 11.6, 0.4, "SIE Serverless pricing per Superlinked demo: OCR $0.00025 + GLiNER $0.00002 ≈ $0.0003/receipt. Live run verified 2 Dec 2026 (backend sie, all 6 cases).", size=12.5, color=SLATE, italic=True)
 
 # 6 — Safety primitives
 s = base("Never guessing with people's money", "Three primitives that make autonomy safe enough for finance")

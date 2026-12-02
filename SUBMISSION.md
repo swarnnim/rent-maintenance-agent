@@ -18,7 +18,7 @@ Presenter name everywhere: **Swarnnim Agnihotri**.
 ## 4-line summary (paste as-is)
 
 Workflow: A landlord / housing-society manager collects monthly rent + maintenance over WhatsApp; tenants reply with messy, real-world payment evidence instead of app forms.
-Input: WhatsApp text messages, voice-note transcripts, and photos of paper receipts / UPI screenshots (screenshot images via SIE GLM-OCR when configured; labelled local text-adapter offline) — in English, Hinglish, and Hindi. [FLIP AFTER LIVE SIE RUN: replace the parenthetical with "(OCR'd via SIE GLM-OCR, live run <date>)"]
+Input: WhatsApp text messages, voice-note transcripts, and photos of paper receipts / UPI screenshots (screenshot images OCR'd via SIE GLM-OCR, live run 2 Dec 2026) — in English, Hinglish, and Hindi.
 Action: The agent extracts a structured payment record, matches it to the tenant ledger showing confidence + evidence, applies collection rules (due date, late fee, partial, duplicate, overpayment) with bank-statement settlement reconciliation, and replies in the tenant's language behind a guard check that holds flagged replies for human review.
 Proof: `./demo.sh` runs 6 cases (4 input formats incl. a real UPI-screenshot image, 3 languages): full payments credited (2 bank-confirmed, 1 provisional pending bank confirmation), messy "Ramesh / 204 wale flat" matched with evidence at 0.70 confidence, Hindi partial carried, unclear message answered with a question (no guess), duplicate UTR held for review, plus a bank-first sweep holding a silent ₹11,800 bank credit for manager confirmation — with structured JSON, settlement status per payment, and the updated ledger. 42/42 tests pass, 0 wrong credits, 0 unconfirmed credits presented as final.
 
@@ -34,14 +34,12 @@ fee, partial carry-forward, duplicate hold, settlement
 reconciliation) stay deterministic and unit-tested. Every result
 records per-capability backends (ocr / extract / matching) and a
 top-level backend that claims "sie" only when an SIE capability
-actually contributed — SIE usage is never faked. The submitted demo
-output was generated on the clearly labelled local fallback while
-Serverless key issuance is pending; switching to SIE is a config
-change. [FLIP AFTER LIVE SIE RUN: replace the previous two sentences
-with: "Live SIE run completed on <date> with the event's Serverless
-credits; run output records the SIE backend per capability and the
-console usage screenshot is attached. Cost ≈$0.0003/receipt (OCR
-$0.00025 + GLiNER $0.00002 per Superlinked's demo pricing)."]
+actually contributed — SIE usage is never faked. Live SIE run completed on 2 Dec 2026 with the event's Serverless
+credits: all 6 cases record backend "sie" (ocr=sie via GLM-OCR,
+extract=sie via GLiNER, matching=sie-encode+rerank via BAAI/bge-m3 +
+Qwen3-Reranker-0.6B), with a summary identical to the offline run.
+Evidence: LIVE_SIE_RUN_2026-12-02.md. Cost ≈$0.0003/receipt (OCR
+$0.00025 + GLiNER $0.00002 per Superlinked's demo pricing).
 
 ## Closest existing product + gap (paste as-is)
 
@@ -58,7 +56,7 @@ and societies actually collect today.
 ## Demo coverage checklist (from the problem statements)
 
 - 6 cases ✓ (cases 1–6 in `data/cases.json`; PS minimum is 5)
-- 4 input formats ✓ (text, voice-note transcript, receipt text, screenshot image via OCR adapter — SIE GLM-OCR when configured, labelled local text-adapter offline)
+- 4 input formats ✓ (text, voice-note transcript, receipt text, screenshot image via OCR adapter — SIE GLM-OCR verified live 2 Dec 2026, labelled local text-adapter offline)
 - ≥2 languages ✓ (English, Hinglish, Hindi Devanagari)
 - 1 messy match shown ✓ (case-2, 0.70 confidence, evidence list printed)
 - 1 unclear → ask ✓ (case-4, confidence 0.0 < 0.6)
@@ -69,7 +67,7 @@ and societies actually collect today.
 
 ## Before submitting
 
-- [ ] Live SIE run done, per-capability SIE backends confirmed in output, console screenshot saved, [FLIP AFTER LIVE SIE RUN] brackets resolved in README/SUBMISSION/deck
+- [x] Live SIE run done 2 Dec 2026, per-capability SIE backends confirmed in output (all 6 cases backend "sie"), evidence in LIVE_SIE_RUN_2026-12-02.md, flip brackets resolved in README/SUBMISSION/deck
 - [ ] Demo video public link (YouTube unlisted/public) — check it plays signed-out (duration measured 179.4s ≤ 180s)
 - [ ] Deck final version in repo (NotebookLM/Gemini review folded in)
 - [ ] Repo README first 4 lines intact, LICENSE present, `.env` gitignored and untracked
