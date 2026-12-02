@@ -13,7 +13,7 @@ Presenter name everywhere: **Swarnnim Agnihotri**.
   (public, MIT LICENSE, README opens with Workflow/Input/Action/Proof
   and the republication-permission line)
 - **Demo deck:** `demo-deck.pptx` in the repo (9 slides)
-- **Demo video:** ≤3 min, `demo-video.mp4` (179.4s measured, 1080p — 6 cases incl. screenshot-image OCR + bank reconciliation beats)
+- **Demo video:** https://youtu.be/KAUwREKm0RI (YouTube unlisted, 2:59 — 6 cases incl. screenshot-image OCR + bank reconciliation beats; also `demo-video.mp4` in the repo)
 
 ## 4-line summary (paste as-is)
 
@@ -22,13 +22,13 @@ Input: WhatsApp text messages, voice-note transcripts, and photos of paper recei
 Action: The agent extracts a structured payment record, matches it to the tenant ledger showing confidence + evidence, applies collection rules (due date, late fee, partial, duplicate, overpayment) with bank-statement settlement reconciliation, and replies in the tenant's language behind a guard check that holds flagged replies for human review.
 Proof: `./demo.sh` runs 6 cases (4 input formats incl. a real UPI-screenshot image, 3 languages): full payments credited (2 bank-confirmed, 1 provisional pending bank confirmation), messy "Ramesh / 204 wale flat" matched with evidence at 0.70 confidence, Hindi partial carried, unclear message answered with a question (no guess), duplicate UTR held for review, plus a bank-first sweep holding a silent ₹11,800 bank credit for manager confirmation — with structured JSON, settlement status per payment, and the updated ledger. 42/42 tests pass, 0 wrong credits, 0 unconfirmed credits presented as final.
 
-## SIE usage (paste as-is, update after live run)
+## SIE usage (paste as-is)
 
 SIE (Superlinked) is the intelligence path for the semantic work:
 `extract` (GLM-OCR) reads UPI-screenshot/receipt images, `extract`
 (GLiNER) enriches payment entities from messy multilingual text, and
-`encode` (BAAI/bge-m3) + `score` (cross-encoder rerank,
-sigmoid-normalised) drive semantic ledger matching, blended into the
+`encode` (BAAI/bge-m3) + `score` (Qwen3-Reranker-0.6B
+cross-encoder rerank) drive semantic ledger matching, blended into the
 same confidence score as the deterministic signals. Money rules (late
 fee, partial carry-forward, duplicate hold, settlement
 reconciliation) stay deterministic and unit-tested. Every result
@@ -68,7 +68,7 @@ and societies actually collect today.
 ## Before submitting
 
 - [x] Live SIE run done 2 Dec 2026, per-capability SIE backends confirmed in output (all 6 cases backend "sie"), evidence in LIVE_SIE_RUN_2026-12-02.md, flip brackets resolved in README/SUBMISSION/deck
-- [ ] Demo video public link (YouTube unlisted/public) — check it plays signed-out (duration measured 179.4s ≤ 180s)
+- [x] Demo video public link — DONE 3 Dec (unlisted, https://youtu.be/KAUwREKm0RI, checks clean, playback verified; 179.4s ≤ 180s)
 - [ ] Deck final version in repo (NotebookLM/Gemini review folded in)
-- [ ] Repo README first 4 lines intact, LICENSE present, `.env` gitignored and untracked
+- [x] Repo README first 4 lines intact, LICENSE present, `.env` gitignored and untracked (verified 3 Dec 2026: only `.env.example` tracked)
 - [ ] Submit, then re-open the submission and click every link
