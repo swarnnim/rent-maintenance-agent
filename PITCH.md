@@ -8,7 +8,7 @@ Businesses in India. Solo: Swarnnim Agnihotri.
 - [x] Public GitHub repo (MIT LICENSE present; README opens with Workflow/Input/Action/Proof + republication-permission line).
 - [x] Live SIE run completed 2 Dec 2026: all 6 cases backend “sie” (GLM-OCR + GLiNER + bge-m3/Qwen3 rerank); evidence in LIVE_SIE_RUN_2026-12-02.md. Optional: add SIE console usage screenshot if the form asks for proof images.
 - [x] Demo video v2 (177s ≤3 min): 6 cases, Case 6 SIE OCR proof on screen, live-run backend table, 42/42 tests. Upload v2 and use its link in SUBMISSION.md + the form.
-- [ ] Submission form: repo link, video link, 4-line summary
+- [x] Submission form: SUBMITTED 6 Dec 2026 00:08 IST on Geek Space (spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked — "Response submitted. Thanks for taking part."; team Sam10, Track Agentic Businesses in India, repo + demo v2 https://youtu.be/Be9AHU7LXYs + demo-deck.pdf; editable while submissions open, organizers say edits until 7 Dec)
       (Workflow/Input/Action/Proof), closest-product note (MyGate).
 - [ ] Kiro $20 credits RSVP (form opens after 3 Dec, closes 5 Dec) —
       optional build help, not required by the project.
