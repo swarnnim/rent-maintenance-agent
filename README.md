@@ -13,6 +13,8 @@ Superlinked has permission to republish this project as an example.
 
 Indian landlords and society managers collect rent on WhatsApp, not in apps. A tenant sends "bhaiya paise bhej diye" or a voice note saying "barah hazar paanch sau bhej diye" or a photo of a paper receipt. Someone has to read it, figure out who paid, check the amount against the ledger, and reply. This agent does that loop end-to-end:
 
+**Why a workflow, not a free-form agent:** rent collection is a repeatable process with money at stake, so the pipeline is a mapped workflow — deterministic rules own every credit/hold decision, and each perception step is matched to the right SIE model (GLM-OCR for images, GLiNER for entities, bge-m3 + Qwen3 rerank for ledger matching). No LLM ever decides whether money moves; flagged cases stop at a human-review guard. All demo data is synthetic (fictional society ledger) — no real tenant data.
+
 1. **Read** — 4 input formats: text message, voice-note transcript, receipt text, and screenshot/receipt **images** (SIE GLM-OCR, verified live 2 Dec 2026; labelled local text-adapter fallback offline). Languages: English, Hinglish, Hindi (Devanagari). A WhatsApp webhook endpoint (`rentagent/webhook.py`) accepts Meta Cloud API-shaped payloads for text/image/audio messages, persists ledger state to a JSON store (atomic write, so duplicate protection holds across calls), answers Meta's verification handshake, and checks `X-Hub-Signature-256` when an app secret is configured. Real Meta image/audio messages carry media IDs — media fetch is not configured in this prototype, so such messages are labelled and the agent asks for details instead of inventing content. Replies use the tenant's preferred language from the ledger (case-6: English screenshot, Hinglish reply).
 2. **Extract** — structured record: tenant hint, flat, amount (including Hindi number words), date, mode (UPI/cash/…), UTR/reference.
 3. **Match** — messy names/references matched to the tenant ledger with a confidence score and human-readable evidence ("flat number 204 matches A-204; amount ₹12,500 equals monthly due"). Below threshold or ambiguous → the agent **asks** instead of guessing.
@@ -45,6 +47,8 @@ SIE_API_KEY=... python3 -m rentagent.agent --ledger data/ledger.json --cases dat
 ```
 
 No dependencies for the fallback path (Python 3.11+ stdlib). SIE path needs `pip install sie-sdk`.
+
+Note: SIE models cold-start — the first call per model can take ~5 minutes while it warms (account limit 4 req/s). The 2 Dec live run is already captured in LIVE_SIE_RUN_2026-12-02.md, so verification does not require re-running.
 
 ## The 6 demo cases
 
@@ -85,7 +89,7 @@ What ours handles that they don't: **unstructured WhatsApp reality** — Hinglis
 
 ## Status (2 Dec 2026)
 
-Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, demo video (179.4s, 1080p), 9-slide deck. Next: live SIE run with event credits as soon as the API key is issued → console screenshot → submit by 7 Dec 2026.
+Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, live SIE run completed 2 Dec 2026 (backend “sie” on all 6 cases; evidence in LIVE_SIE_RUN_2026-12-02.md), demo video v2 (177s, 1080p; SIE Case 6 proof on screen), 9-slide deck. Next: submit via the organizers’ form by 7 Dec 2026.
 
 ## Screenshots
 

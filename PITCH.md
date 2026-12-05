@@ -5,15 +5,9 @@ Businesses in India. Solo: Swarnnim Agnihotri.
 
 ## Submission checklist (deadline 7 Dec 2026)
 
-- [ ] Public GitHub repo (MIT LICENSE present; README opens with
-      Workflow/Input/Action/Proof + republication-permission line —
-      done in this repo).
-- [ ] Live SIE run: set `SIE_API_KEY` (event $20 Serverless credits
-      via console.superlinked.com), re-run `./demo.sh`, confirm
-      `"backend": "sie"` in `out/results.json`; screenshot the SIE
-      console usage for the submission.
-- [ ] Demo video (≤3 min): the 6 cases below, narrated from real
-      terminal output; show the JSON and the held duplicate.
+- [x] Public GitHub repo (MIT LICENSE present; README opens with Workflow/Input/Action/Proof + republication-permission line).
+- [x] Live SIE run completed 2 Dec 2026: all 6 cases backend “sie” (GLM-OCR + GLiNER + bge-m3/Qwen3 rerank); evidence in LIVE_SIE_RUN_2026-12-02.md. Optional: add SIE console usage screenshot if the form asks for proof images.
+- [x] Demo video v2 (177s ≤3 min): 6 cases, Case 6 SIE OCR proof on screen, live-run backend table, 42/42 tests. Upload v2 and use its link in SUBMISSION.md + the form.
 - [ ] Submission form: repo link, video link, 4-line summary
       (Workflow/Input/Action/Proof), closest-product note (MyGate).
 - [ ] Kiro $20 credits RSVP (form opens after 3 Dec, closes 5 Dec) —

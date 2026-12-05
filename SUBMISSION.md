@@ -13,7 +13,7 @@ Presenter name everywhere: **Swarnnim Agnihotri**.
   (public, MIT LICENSE, README opens with Workflow/Input/Action/Proof
   and the republication-permission line)
 - **Demo deck:** `demo-deck.pptx` in the repo (9 slides)
-- **Demo video:** https://youtu.be/KAUwREKm0RI (YouTube unlisted, 2:59 — 6 cases incl. screenshot-image OCR + bank reconciliation beats; also `demo-video.mp4` in the repo)
+- **Demo video:** https://youtu.be/Be9AHU7LXYs (YouTube unlisted, 2:57 — demo video v2: 6 cases, Case 6 SIE GLM-OCR proof on screen, live-run backend table, 42/42 tests; also `demo-video.mp4` in the repo)
 
 ## 4-line summary (paste as-is)
 
@@ -68,7 +68,7 @@ and societies actually collect today.
 ## Before submitting
 
 - [x] Live SIE run done 2 Dec 2026, per-capability SIE backends confirmed in output (all 6 cases backend "sie"), evidence in LIVE_SIE_RUN_2026-12-02.md, flip brackets resolved in README/SUBMISSION/deck
-- [x] Demo video public link — DONE 3 Dec (unlisted, https://youtu.be/KAUwREKm0RI, checks clean, playback verified; 179.4s ≤ 180s)
+- [x] Demo video v2 uploaded (177s, 1080p): SIE Case 6 proof on screen (GLM-OCR text → T3 0.956 → bank-confirmed), live-run backend table, 42/42 tests, settlement split 2 confirmed / 1 provisional / 3 UTRs. Unlisted https://youtu.be/Be9AHU7LXYs (checks clean, playback verified 5 Dec 2026); supersedes v1 KAUwREKm0RI, which narrated the fallback run.
 - [ ] Deck final version in repo (NotebookLM/Gemini review folded in)
 - [x] Repo README first 4 lines intact, LICENSE present, `.env` gitignored and untracked (verified 3 Dec 2026: only `.env.example` tracked)
 - [ ] Submit, then re-open the submission and click every link
