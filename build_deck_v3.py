@@ -227,21 +227,21 @@ for i, (a, b, c) in enumerate(rows):
 text(s, 0.85, 6.3, 11.6, 0.7, "We don't ask India to change how it pays. We make the existing behaviour reconcile itself.", size=18, bold=True, color=TEAL)
 
 # 9 — Maturity + roadmap
-s = base("Built, tested, and honest about what's next", "Deterministic core today; production surfaces already stubbed and tested")
+s = base("Built, tested, and honest about what's next", "Deterministic core today; live deployment already running")
 cols = [
-    ("DONE & VERIFIED", ["6-case demo, 4 formats, 3 languages", "42/42 unit tests incl. webhook persistence + OCR + reconciliation + bank sweep", "WhatsApp webhook (persistent state, Meta-shaped payloads)", "Public repo, MIT, one-command demo"], GREEN),
-    ("NEXT (DAYS)", ["Live SIE Serverless run (\"backend\": \"sie\")", "Console usage screenshot in final deck", "Submission via organizers' form by 7 Dec"], AMBER),
+    ("DONE & VERIFIED", ["6-case demo · 4 formats · 3 languages", "42/42 tests (webhook, OCR, reconciliation, bank sweep)", "Live SIE run 2 Dec — backend sie, all 6 cases", "Deployed live 6 Dec — rent-maintenance-agent.onrender.com", "Public repo, MIT, one-command demo"], GREEN),
+    ("NEXT (DAYS)", ["Mentoring review — 12 Dec", "SIE backend on the live service (key in dashboard)", "Console usage screenshot for the finals deck"], AMBER),
     ("PRODUCTION PATH", ["WhatsApp Business API number + templates", "Bank feed API replacing statement CSV", "Manager review queue for held items", "Per-society pricing: hours saved, not seats"], TEAL),
 ]
 for i, (h, items, col) in enumerate(cols):
     x = 0.85 + i * 4.15
-    box(s, x, 2.0, 3.85, 3.3)
+    box(s, x, 2.0, 3.85, 3.5)
     text(s, x + 0.25, 2.2, 3.35, 0.45, h, size=16, bold=True, color=col)
-    text(s, x + 0.25, 2.75, 3.35, 2.4, [("• " + it) for it in items], size=14, space=10)
+    text(s, x + 0.25, 2.75, 3.35, 2.7, [("• " + it) for it in items], size=12.5, space=6)
 text(s, 0.85, 5.7, 11.6, 1.3, [
     ("Rent & Maintenance Collection Agent — Swarnnim Agnihotri (solo), Track 1.", {"bold": True, "size": 19}),
     ("Ask: shortlist + one pilot society to run January collections with us.", {"size": 15, "color": AMBER}),
-    "Swarnnim Agnihotri · samrock9589@gmail.com · github.com/swarnnim/rent-maintenance-agent",
+    "Swarnnim Agnihotri · samrock9589@gmail.com · github.com/swarnnim/rent-maintenance-agent · Live: rent-maintenance-agent.onrender.com",
 ], size=15, color=SLATE)
 
 prs.save("demo-deck.pptx")
