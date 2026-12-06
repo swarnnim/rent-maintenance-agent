@@ -50,6 +50,15 @@ No dependencies for the fallback path (Python 3.11+ stdlib). SIE path needs `pip
 
 Note: SIE models cold-start — the first call per model can take ~5 minutes while it warms (account limit 4 req/s). The 2 Dec live run is already captured in LIVE_SIE_RUN_2026-12-02.md, so verification does not require re-running.
 
+## Deploy it
+
+The webhook is a deployable service, not just a demo script: `Dockerfile` +
+`render.yaml` ship a zero-cost Render free-tier deployment (health check,
+Meta `hub.challenge` handshake, signature verification, persistent ledger
+state). Full guide with Docker and bare-Python routes: [DEPLOY.md](DEPLOY.md).
+Deployment is optional for judging — the pipeline verifies offline via
+`./demo.sh` and the test suite.
+
 ## The 6 demo cases
 
 | Case | Format | Language | What happens |

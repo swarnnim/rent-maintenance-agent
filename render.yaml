@@ -1,0 +1,15 @@
+# Zero-cost deploy on Render's free web-service tier.
+# Dashboard route: New > Blueprint > connect this repo.
+services:
+  - type: web
+    name: rent-maintenance-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false # set your own token in the dashboard
+      - key: WHATSAPP_APP_SECRET
+        sync: false # optional: enables Meta signature verification
+      - key: SUPERLINKED_API_KEY
+        sync: false # optional: enables the SIE backend; omit for local fallback
