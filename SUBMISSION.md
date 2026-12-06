@@ -14,6 +14,7 @@ Presenter name everywhere: **Swarnnim Agnihotri**.
   and the republication-permission line)
 - **Demo deck:** `demo-deck.pptx` in the repo (9 slides)
 - **Demo video:** https://youtu.be/Be9AHU7LXYs (YouTube unlisted, 2:57 — demo video v2: 6 cases, Case 6 SIE GLM-OCR proof on screen, live-run backend table, 42/42 tests; also `demo-video.mp4` in the repo)
+- **Live deployment:** https://rent-maintenance-agent.onrender.com (Render free tier, deployed 6 Dec 2026; `/health` returns `ok`, verified 6 Dec 2026; runs the deterministic workflow with the labelled local fallback — setting `SIE_API_KEY` in the Render dashboard switches the same pipeline to the SIE backend)
 
 ## 4-line summary (paste as-is)
 
@@ -71,4 +72,6 @@ and societies actually collect today.
 - [x] Demo video v2 uploaded (177s, 1080p): SIE Case 6 proof on screen (GLM-OCR text → T3 0.956 → bank-confirmed), live-run backend table, 42/42 tests, settlement split 2 confirmed / 1 provisional / 3 UTRs. Unlisted https://youtu.be/Be9AHU7LXYs (checks clean, playback verified 5 Dec 2026); supersedes v1 KAUwREKm0RI, which narrated the fallback run.
 - [ ] Deck final version in repo (NotebookLM/Gemini review folded in)
 - [x] Repo README first 4 lines intact, LICENSE present, `.env` gitignored and untracked (verified 3 Dec 2026: only `.env.example` tracked)
-- [ ] Submit, then re-open the submission and click every link
+- [x] Submitted 6 Dec 2026 on Geek Space (Status: Submitted, 12:08 AM IST)
+- [x] Live deployment 6 Dec 2026: https://rent-maintenance-agent.onrender.com (Render free tier via Blueprint from this repo; `/health` verified `ok`; env-var naming fixed to `SIE_API_KEY` to match the code)
+- [ ] Re-open the submission and click every link (final check 7 Dec 2026)

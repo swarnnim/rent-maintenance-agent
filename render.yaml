@@ -11,5 +11,5 @@ services:
         sync: false # set your own token in the dashboard
       - key: WHATSAPP_APP_SECRET
         sync: false # optional: enables Meta signature verification
-      - key: SUPERLINKED_API_KEY
+      - key: SIE_API_KEY
         sync: false # optional: enables the SIE backend; omit for local fallback

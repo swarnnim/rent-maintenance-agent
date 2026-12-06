@@ -56,6 +56,11 @@ The webhook is a deployable service, not just a demo script: `Dockerfile` +
 `render.yaml` ship a zero-cost Render free-tier deployment (health check,
 Meta `hub.challenge` handshake, signature verification, persistent ledger
 state). Full guide with Docker and bare-Python routes: [DEPLOY.md](DEPLOY.md).
+**Live now:** https://rent-maintenance-agent.onrender.com (Render free
+tier, deployed 6 Dec 2026; `/health` returns `ok`). The live service runs
+the deterministic workflow with the labelled local fallback; setting
+`SIE_API_KEY` in the Render dashboard switches the same pipeline to the
+SIE backend.
 Deployment is optional for judging — the pipeline verifies offline via
 `./demo.sh` and the test suite.
 
@@ -98,7 +103,7 @@ What ours handles that they don't: **unstructured WhatsApp reality** — Hinglis
 
 ## Status (2 Dec 2026)
 
-Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, live SIE run completed 2 Dec 2026 (backend “sie” on all 6 cases; evidence in LIVE_SIE_RUN_2026-12-02.md), demo video v2 (177s, 1080p; SIE Case 6 proof on screen), 9-slide deck. Next: submit via the organizers’ form by 7 Dec 2026.
+Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, live SIE run completed 2 Dec 2026 (backend “sie” on all 6 cases; evidence in LIVE_SIE_RUN_2026-12-02.md), demo video v2 (177s, 1080p; SIE Case 6 proof on screen), 9-slide deck, submitted 6 Dec 2026 on Geek Space, live deployment at https://rent-maintenance-agent.onrender.com (6 Dec 2026). Next: mentoring review 12 Dec 2026.
 
 ## Screenshots
 

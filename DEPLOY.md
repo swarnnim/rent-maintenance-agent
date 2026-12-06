@@ -36,7 +36,7 @@ python3 -m rentagent.webhook --ledger data/ledger.json --port 8080
 |---|---|---|
 | `WHATSAPP_VERIFY_TOKEN` | yes | Token Meta sends in the verification handshake |
 | `WHATSAPP_APP_SECRET` | no | Enables `X-Hub-Signature-256` verification (recommended in production) |
-| `SUPERLINKED_API_KEY` | no | Enables the SIE backend (GLM-OCR, GLiNER, bge-m3, Qwen3 rerank). Without it, the deterministic local fallback runs the same pipeline |
+| `SIE_API_KEY` | no | Enables the SIE backend (GLM-OCR, GLiNER, bge-m3, Qwen3 rerank). Without it, the deterministic local fallback runs the same pipeline |
 | `PORT` | no | Port to listen on (default 8080; Render sets this automatically) |
 
 ## State & persistence
