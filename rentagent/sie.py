@@ -182,5 +182,11 @@ def make_sie_client() -> SieClient | None:
     """SIE client when configured and reachable; None otherwise."""
     try:
         return SieClient()
-    except Exception:
+    except Exception as exc:
+        # Startup diagnostics (no secret values): why SIE is off.
+        key = os.environ.get("SIE_API_KEY") or ""
+        print(f"SIE disabled: {type(exc).__name__}: {exc} "
+              f"(SIE_API_KEY set={bool(key)} len={len(key)}, "
+              f"SIE_BASE_URL set={bool(os.environ.get('SIE_BASE_URL'))})",
+              flush=True)
         return None
