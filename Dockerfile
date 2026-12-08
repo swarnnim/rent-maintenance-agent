@@ -1,8 +1,9 @@
 # Rent & Maintenance Collection Agent — WhatsApp webhook service
-# Stdlib-only Python: no pip install step needed.
+# Stdlib Python + SIE SDK (Superlinked) for the SIE backend path.
 FROM python:3.12-slim
 
 WORKDIR /app
+RUN pip install --no-cache-dir sie-sdk==0.11.5
 COPY rentagent/ rentagent/
 COPY data/ data/
 
