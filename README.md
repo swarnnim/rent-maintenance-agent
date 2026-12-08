@@ -57,10 +57,12 @@ The webhook is a deployable service, not just a demo script: `Dockerfile` +
 Meta `hub.challenge` handshake, signature verification, persistent ledger
 state). Full guide with Docker and bare-Python routes: [DEPLOY.md](DEPLOY.md).
 **Live now:** https://rent-maintenance-agent.onrender.com (Render free
-tier, deployed 6 Dec 2026; `/health` returns `ok`). The live service runs
-the deterministic workflow with the labelled local fallback; setting
-`SIE_API_KEY` in the Render dashboard switches the same pipeline to the
-SIE backend.
+tier, deployed 6 Dec 2026). The live URL serves a judge-facing evidence
+page (6-case proof table, SIE evidence, verify-it-yourself commands)
+from the webhook service itself; `/health` returns `ok`. The page labels
+this service's own backend honestly: setting `SIE_API_KEY` in the
+Render dashboard switches the same pipeline to the SIE backend, and the
+page then says so.
 Deployment is optional for judging — the pipeline verifies offline via
 `./demo.sh` and the test suite.
 
@@ -91,7 +93,7 @@ What ours handles that they don't: **unstructured WhatsApp reality** — Hinglis
 - `rentagent/reply.py` — English/Hinglish/Hindi replies (per-flag held wording, localized provisional sentence, reminder drafts)
 - `rentagent/reconcile.py` — bank-statement settlement reconciliation + bank-first sweep + due reminders
 - `rentagent/ocr.py` — screenshot/receipt image ingestion (SIE GLM-OCR; labelled local text-adapter fallback)
-- `rentagent/webhook.py` — WhatsApp webhook endpoint (persistent JSON ledger store, verification handshake, signature check)
+- `rentagent/webhook.py` — WhatsApp webhook endpoint (persistent JSON ledger store, verification handshake, signature check) + judge-facing evidence page at `GET /`
 - `rentagent/sie.py` — SIE client (env-configured, per-capability status tracking)
 - `rentagent/agent.py` — pipeline + CLI
 - `data/ledger.json` — sample tenant ledger (6 tenants)
@@ -101,9 +103,9 @@ What ours handles that they don't: **unstructured WhatsApp reality** — Hinglis
 - `build_deck_v3.py` — regenerates `demo-deck.pptx` (9 slides)
 - `CONCEPT.md`, `PITCH.md`, `RESEARCH.md`, `SUBMISSION.md` — concept, pitch, research, submission pack
 
-## Status (2 Dec 2026)
+## Status (8 Dec 2026)
 
-Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, live SIE run completed 2 Dec 2026 (backend “sie” on all 6 cases; evidence in LIVE_SIE_RUN_2026-12-02.md), demo video v2 (177s, 1080p; SIE Case 6 proof on screen), 9-slide deck, submitted 6 Dec 2026 on Geek Space, live deployment at https://rent-maintenance-agent.onrender.com (6 Dec 2026). Next: mentoring review 12 Dec 2026.
+Done: 6-case demo (4 formats, 3 languages), bank reconciliation + bank-first sweep, persistent WhatsApp webhook, 42/42 tests, live SIE run completed 2 Dec 2026 (backend “sie” on all 6 cases; evidence in LIVE_SIE_RUN_2026-12-02.md), demo video v2 (177s, 1080p; SIE Case 6 proof on screen), 9-slide deck (v3 refresh 7 Dec 2026), submitted 6 Dec 2026 on Geek Space, live deployment at https://rent-maintenance-agent.onrender.com (6 Dec 2026). Organizers extended the submission deadline to 9 Dec 2026 (Geek Room mail, 8 Dec 2026); already-submitted projects may update before the new deadline. Extension-window update: the live service now serves the judge-facing evidence page at its root URL. Next: mentoring review 12 Dec 2026.
 
 ## Screenshots
 

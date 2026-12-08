@@ -1,8 +1,9 @@
 # Infer-a-Thon X SWOC — submission pack (ready to paste)
 
-Deadline **7 Dec 2026**. Form arrives by mail blast (Akshay, WhatsApp
-2 Dec 00:03 IST) — check the leader inbox, WhatsApp group and Luma.
-Presenter name everywhere: **Swarnnim Agnihotri**.
+Submitted **6 Dec 2026** on Geek Space. Organizers extended the
+submission deadline to **9 Dec 2026** (Geek Room mail, 8 Dec 2026
+02:35 IST); already-submitted projects may update before the new
+deadline. Presenter name everywhere: **Swarnnim Agnihotri**.
 
 ## Fields
 
@@ -14,7 +15,7 @@ Presenter name everywhere: **Swarnnim Agnihotri**.
   and the republication-permission line)
 - **Demo deck:** `demo-deck.pptx` in the repo (9 slides)
 - **Demo video:** https://youtu.be/Be9AHU7LXYs (YouTube unlisted, 2:57 — demo video v2: 6 cases, Case 6 SIE GLM-OCR proof on screen, live-run backend table, 42/42 tests; also `demo-video.mp4` in the repo)
-- **Live deployment:** https://rent-maintenance-agent.onrender.com (Render free tier, deployed 6 Dec 2026; `/health` returns `ok`, verified 6 Dec 2026; runs the deterministic workflow with the labelled local fallback — setting `SIE_API_KEY` in the Render dashboard switches the same pipeline to the SIE backend)
+- **Live deployment:** https://rent-maintenance-agent.onrender.com (Render free tier, deployed 6 Dec 2026; root URL serves the judge-facing evidence page from the webhook service, `/health` returns `ok`; the page labels the service's backend honestly — setting `SIE_API_KEY` in the Render dashboard switches the same pipeline to the SIE backend)
 
 ## 4-line summary (paste as-is)
 
@@ -70,8 +71,9 @@ and societies actually collect today.
 
 - [x] Live SIE run done 2 Dec 2026, per-capability SIE backends confirmed in output (all 6 cases backend "sie"), evidence in LIVE_SIE_RUN_2026-12-02.md, flip brackets resolved in README/SUBMISSION/deck
 - [x] Demo video v2 uploaded (177s, 1080p): SIE Case 6 proof on screen (GLM-OCR text → T3 0.956 → bank-confirmed), live-run backend table, 42/42 tests, settlement split 2 confirmed / 1 provisional / 3 UTRs. Unlisted https://youtu.be/Be9AHU7LXYs (checks clean, playback verified 5 Dec 2026); supersedes v1 KAUwREKm0RI, which narrated the fallback run.
-- [ ] Deck final version in repo (NotebookLM/Gemini review folded in)
+- [x] Deck v3 in repo (refreshed 7 Dec 2026: live deployment + live SIE run in DONE, mentoring 12 Dec in NEXT; champion-review fixes folded in 2 Dec 2026)
 - [x] Repo README first 4 lines intact, LICENSE present, `.env` gitignored and untracked (verified 3 Dec 2026: only `.env.example` tracked)
 - [x] Submitted 6 Dec 2026 on Geek Space (Status: Submitted, 12:08 AM IST)
 - [x] Live deployment 6 Dec 2026: https://rent-maintenance-agent.onrender.com (Render free tier via Blueprint from this repo; `/health` verified `ok`; env-var naming fixed to `SIE_API_KEY` to match the code)
-- [ ] Re-open the submission and click every link (final check 7 Dec 2026)
+- [x] Re-opened the submission and clicked every link (verified 7 Dec 2026 09:46 IST + 20:30 IST evening guard: Submitted, all filed values exact, repo/demo/deck/live deployment healthy)
+- [x] Extension-window update prepared 8 Dec 2026: judge-facing evidence page on the live service root URL (42/42 tests unchanged), stale-date sweep across README/SUBMISSION/PITCH/DEPLOY; re-verify Geek Space + live links after the update lands, before the 9 Dec 2026 close

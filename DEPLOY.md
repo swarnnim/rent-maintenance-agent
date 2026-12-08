@@ -8,7 +8,9 @@ anywhere a container or a bare Python process can run.
 1. Render dashboard → **New → Blueprint** → connect
    `swarnnim/rent-maintenance-agent`. Render reads `render.yaml`.
 2. Set `WHATSAPP_VERIFY_TOKEN` to a token you choose (any string).
-3. Deploy. The health check (`GET /` → `ok`) goes green when the service is up.
+3. Deploy. The health check (`GET /` → 200) goes green when the service
+   is up; the root URL serves the judge-facing evidence page and
+   `GET /health` returns `ok`.
 4. In the Meta WhatsApp app dashboard, set the webhook callback URL to
    `https://<your-service>.onrender.com/` and the verify token to the same
    value. Meta's `hub.challenge` handshake is handled by the service.
@@ -20,7 +22,8 @@ docker build -t rent-maintenance-agent .
 docker run -p 8080:8080 \
   -e WHATSAPP_VERIFY_TOKEN=choose-a-token \
   rent-maintenance-agent
-curl localhost:8080        # -> ok
+curl localhost:8080/health # -> ok
+curl localhost:8080        # -> evidence page (HTML)
 ```
 
 ## Option C — bare Python (no Docker)
@@ -49,7 +52,8 @@ at `/app/out` for production.
 ## Verify a deployment
 
 ```bash
-curl https://<host>/                                    # -> ok
+curl https://<host>/health                              # -> ok
+curl https://<host>/                                    # -> evidence page (HTML, backend labelled)
 curl "https://<host>/?hub.mode=subscribe&hub.verify_token=<token>&hub.challenge=1234"
 # -> 1234
 python3 -m rentagent.webhook --selftest                 # offline pipeline check

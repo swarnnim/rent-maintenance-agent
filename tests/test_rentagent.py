@@ -26,8 +26,8 @@ from rentagent.reply import compose_reply
 from rentagent.rules import apply_rules, guard_check
 from rentagent.sie import sigmoid
 from rentagent.webhook import (
-    LedgerStore, SAMPLE_PAYLOAD, handle_payload, payload_to_cases,
-    verify_signature,
+    LedgerStore, SAMPLE_PAYLOAD, handle_payload, landing_html,
+    payload_to_cases, verify_signature,
 )
 
 LEDGER = json.loads((ROOT / "data" / "ledger.json").read_text(encoding="utf-8"))
@@ -422,6 +422,14 @@ class TestOcrReconcileWebhook(unittest.TestCase):
         self.assertEqual(statuses, ["sent", "sent", "ask"])
         self.assertEqual(out["replies"][0]["settlement"], "confirmed")
         self.assertEqual(out["replies"][1]["settlement"], "provisional")
+        # Landing page (GET /) states verified facts and labels this
+        # service's backend honestly for both configurations.
+        sie_page = landing_html(sie_configured=True).decode()
+        self.assertIn("configured with the SIE backend", sie_page)
+        self.assertIn("42/42 tests pass", sie_page)
+        fb_page = landing_html(sie_configured=False).decode()
+        self.assertIn("labelled local fallback", fb_page)
+        self.assertIn("LIVE_SIE_RUN_2026-12-02.md", fb_page)
 
     def test_webhook_duplicate_held_across_calls(self):
         with tempfile.TemporaryDirectory() as tmp:

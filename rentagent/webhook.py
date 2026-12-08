@@ -48,6 +48,103 @@ from .sie import make_sie_client
 
 DEMO_VERIFY_TOKEN = "rentagent-demo-verify"  # demo only; override via env
 
+REPO_URL = "https://github.com/swarnnim/rent-maintenance-agent"
+VIDEO_URL = "https://youtu.be/Be9AHU7LXYs"
+DECK_URL = REPO_URL + "/blob/main/demo-deck.pdf"
+
+
+def landing_html(sie_configured: bool) -> bytes:
+    """Judge-facing evidence page for GET / (health stays on /health).
+
+    States only verified facts from the public repo: the 6-case demo
+    summary, the 2 Dec 2026 live SIE run, and this service's own
+    backend label. The label is derived from configuration presence
+    only — no key or secret is ever rendered.
+    """
+    if sie_configured:
+        backend_line = (
+            "This live service is configured with the SIE backend "
+            "(GLM-OCR + GLiNER + bge-m3/Qwen3 rerank). SIE models "
+            "cold-start: the first call per model can take ~5 minutes "
+            "while it warms (account limit 4 req/s) — that wait is "
+            "model warm-up, not a hang.")
+    else:
+        backend_line = (
+            "This live service currently runs the deterministic "
+            "workflow with the labelled local fallback. The SIE "
+            "backend is the same pipeline with SIE_API_KEY set; the "
+            "verified live SIE run (2 Dec 2026, backend \"sie\" on "
+            "all 6 cases) is captured in LIVE_SIE_RUN_2026-12-02.md "
+            "in the repo, so verification does not require a re-run.")
+    html = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rent &amp; Maintenance Collection Agent — Infer-a-Thon X SWOC</title>
+<style>
+body{{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}}
+main{{max-width:880px;margin:0 auto;padding:32px 20px 56px}}
+h1{{font-size:28px;line-height:1.25;margin:0 0 8px}}
+.sub{{color:#94a3b8;margin:0 0 20px}}
+.chips span{{display:inline-block;background:#1e293b;border:1px solid #334155;border-radius:999px;padding:4px 12px;margin:0 6px 8px 0;font-size:13px}}
+.card{{background:#111c33;border:1px solid #263449;border-radius:12px;padding:18px 20px;margin:16px 0}}
+table{{width:100%;border-collapse:collapse;font-size:14px}}
+th,td{{text-align:left;padding:7px 8px;border-bottom:1px solid #263449;vertical-align:top}}
+a{{color:#7dd3fc}} code{{background:#1e293b;padding:1px 6px;border-radius:6px}}
+.small{{color:#94a3b8;font-size:13px}}
+</style></head><body><main>
+<h1>Rent &amp; Maintenance Collection Agent</h1>
+<p class="sub">The financial agent that asks instead of hallucinating.
+Infer-a-Thon X SWOC · Track 1 — Agentic Businesses in India ·
+Swarnnim Agnihotri (solo). This page is served by the live webhook
+service itself.</p>
+<div class="chips">
+<span>6 demo cases</span><span>4 input formats</span><span>3 languages</span>
+<span>42/42 tests pass</span><span>0 wrong credits</span>
+<span>Live SIE run 2 Dec 2026: backend “sie”, 6/6 cases</span></div>
+
+<div class="card"><h2>What it does</h2>
+<p>Landlords and society managers collect rent on WhatsApp; tenants
+reply with messy payment evidence — Hinglish texts, voice notes with
+amounts in Hindi words, photos of paper receipts and UPI screenshots.
+The agent extracts a structured record, matches it to the tenant
+ledger with shown confidence + evidence, applies deterministic
+collection rules with bank-statement settlement reconciliation, and
+replies in the tenant’s language behind a guard that holds risky
+replies for human review. Semantic work (OCR, extraction, matching)
+runs on Superlinked SIE; money decisions stay deterministic and
+unit-tested. No LLM decides whether money moves.</p>
+<p>{backend_line}</p></div>
+
+<div class="card"><h2>Proof: the 6 demo cases</h2>
+<table><tr><th>Case</th><th>Input</th><th>Outcome</th></tr>
+<tr><td>1</td><td>UPI text (English) — Priya, B-101, ₹10,700 + UTR</td><td>Paid · bank-confirmed</td></tr>
+<tr><td>2</td><td>Voice note (Hinglish) — “204 wale flat… barah hazar paanch sau”</td><td>Messy match 0.70 with evidence · paid, provisional (bank pending)</td></tr>
+<tr><td>3</td><td>Hindi paper receipt — Sunita, C-402, ₹8,000 of ₹9,000</td><td>Partial · ₹1,000 carried · Hindi reply</td></tr>
+<tr><td>4</td><td>Unclear text — “paise bhej diye hain, dekh lena”</td><td>Asked for flat + amount · no guess</td></tr>
+<tr><td>5</td><td>Duplicate UTR screenshot</td><td>Held for human review · ledger unchanged</td></tr>
+<tr><td>6</td><td>UPI screenshot image — Amit, A-305, ₹14,500</td><td>OCR (SIE GLM-OCR, live 2 Dec) · paid, bank-confirmed</td></tr></table>
+<p class="small">Summary: paid 3 (2 bank-confirmed, 1 provisional) ·
+partial 1 · asked 1 · held 1 · UTRs in statement 3 · bank-first sweep
+holds 1 silent ₹11,800 credit for manager confirmation. A UTR is
+only money when the bank says so.</p></div>
+
+<div class="card"><h2>Verify it yourself</h2>
+<p><code>./demo.sh</code> regenerates every number above ·
+<code>python3 -m unittest discover -s tests</code> runs the 42 tests ·
+<code>python3 -m rentagent.webhook --selftest</code> round-trips this
+webhook. Every result labels its per-capability backend (ocr /
+extract / matching); the local fallback is never passed off as SIE.</p>
+<p><a href="{REPO_URL}">Public repo</a> ·
+<a href="{VIDEO_URL}">Demo video (2:57)</a> ·
+<a href="{DECK_URL}">Pitch deck (9 slides)</a></p>
+<p class="small">Webhook: POST Meta WhatsApp Cloud API-shaped payloads
+to this service; GET answers the Meta verification handshake;
+<code>/health</code> returns ok. All demo data is synthetic (fictional
+society ledger) — no real tenant data. Cost ≈ $0.0003/receipt on SIE.</p>
+</div>
+</main></body></html>"""
+    return html.encode("utf-8")
+
 
 class LedgerStore:
     """JSON-file ledger state with atomic persistence.
@@ -218,15 +315,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.selftest:
         out = handle_payload(SAMPLE_PAYLOAD, ledger, sie=sie,
                              statement=statement)
-        print(json.dumps({"replies": out["replies"]}, indent=2,
-                         ensure_ascii=False))
+        page = landing_html(sie_configured=sie is not None).decode()
+        assert "Rent &amp; Maintenance Collection Agent" in page
+        assert "42/42 tests pass" in page
+        if sie is not None:
+            assert "configured with the SIE backend" in page
+        else:
+            assert "labelled local fallback" in page
+        print(json.dumps({"replies": out["replies"],
+                          "landing_bytes": len(page.encode()),
+                          "backend": "sie" if sie else "local-fallback"},
+                         indent=2, ensure_ascii=False))
         return 0
 
     store = LedgerStore(args.state, ledger)
 
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # health + Meta verification handshake
-            params = parse_qs(urlparse(self.path).query)
+        def do_GET(self):  # landing + health + Meta verification handshake
+            parsed = urlparse(self.path)
+            params = parse_qs(parsed.query)
             if params.get("hub.mode", [""])[0] == "subscribe":
                 if params.get("hub.verify_token", [""])[0] == verify_token:
                     self.send_response(200)
@@ -237,9 +344,23 @@ def main(argv: list[str] | None = None) -> int:
                     self.send_response(403)
                     self.end_headers()
                 return
-            self.send_response(200)
+            if parsed.path in ("/", "/index.html"):
+                body = landing_html(sie_configured=sie is not None)
+                self.send_response(200)
+                self.send_header("Content-Type",
+                                 "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if parsed.path in ("/health", "/webhook"):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+                return
+            self.send_response(404)
             self.end_headers()
-            self.wfile.write(b"ok")
+            self.wfile.write(b"not found")
 
         def do_POST(self):
             length = int(self.headers.get("Content-Length", 0))

@@ -11,7 +11,9 @@ Deliverables: public repo, README starting with Workflow/Input/
 Action/Proof, MIT/Apache licence, demo showing 6 cases / 4 formats /
 2 languages, one messy match, one ask-instead-of-guess, one rule
 holdback, final outputs, and a closest-existing-product note.
-Submission deadline 7 Dec 2026; finals 20 Dec.
+Submission deadline 7 Dec 2026, extended by the organizers to
+9 Dec 2026 (submitted 6 Dec 2026; updates allowed before the new
+deadline); finals 20 Dec.
 
 ## The workflow we automate
 

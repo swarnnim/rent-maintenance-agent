@@ -1,17 +1,18 @@
-# Pitch pack — Infer-a-Thon X SWOC (submission 7 Dec, finals 20 Dec)
+# Pitch pack — Infer-a-Thon X SWOC (submitted 6 Dec, deadline extended to 9 Dec, finals 20 Dec)
 
 Project: **Rent & Maintenance Collection Agent** — Track 1, Agentic
 Businesses in India. Solo: Swarnnim Agnihotri.
 
-## Submission checklist (deadline 7 Dec 2026)
+## Submission checklist (submitted 6 Dec 2026; deadline extended to 9 Dec 2026)
 
 - [x] Public GitHub repo (MIT LICENSE present; README opens with Workflow/Input/Action/Proof + republication-permission line).
 - [x] Live SIE run completed 2 Dec 2026: all 6 cases backend “sie” (GLM-OCR + GLiNER + bge-m3/Qwen3 rerank); evidence in LIVE_SIE_RUN_2026-12-02.md. Optional: add SIE console usage screenshot if the form asks for proof images.
 - [x] Demo video v2 (177s ≤3 min): 6 cases, Case 6 SIE OCR proof on screen, live-run backend table, 42/42 tests. Upload v2 and use its link in SUBMISSION.md + the form.
-- [x] Submission form: SUBMITTED 6 Dec 2026 00:08 IST on Geek Space (spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked — "Response submitted. Thanks for taking part."; team Sam10, Track Agentic Businesses in India, repo + demo v2 https://youtu.be/Be9AHU7LXYs + demo-deck.pdf; editable while submissions open, organizers say edits until 7 Dec)
+- [x] Submission form: SUBMITTED 6 Dec 2026 00:08 IST on Geek Space (spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked — "Response submitted. Thanks for taking part."; team Sam10, Track Agentic Businesses in India, repo + demo v2 https://youtu.be/Be9AHU7LXYs + demo-deck.pdf; editable while submissions open; organizers extended the deadline to 9 Dec 2026, already-submitted projects may update)
       (Workflow/Input/Action/Proof), closest-product note (MyGate).
-- [ ] Kiro $20 credits RSVP (form opens after 3 Dec, closes 5 Dec) —
-      optional build help, not required by the project.
+- [x] Kiro credits: 1,000 bonus credits redeemed 6 Dec 2026 via the
+      organizer email link (valid to 31 Jan 2027; do not upgrade the
+      Kiro plan — upgrading deactivates credits).
 - [ ] Shortlist → mentoring 12 Dec; finalists 14–15 Dec; finals
       20 Dec live pitch (5 teams/track; pitch-ready by 17 Dec).
 
