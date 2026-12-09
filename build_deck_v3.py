@@ -2,7 +2,7 @@
 """Infer-a-Thon demo deck v3 — business-impact lead, 9 slides (<10 organizer guidance).
 
 Angle: "The Financial Agent That Asks Instead of Hallucinating."
-Numbers are from the real ./demo.sh run (6 cases) and the test suite (42/42).
+Numbers are from the real ./demo.sh run (6 cases) and the test suite (98/98).
 SIE wording is conditional until the live run lands; flip the
 live-run footnotes (slides 3 and 5) — updated 2 Dec 2026 after the verified live run.
 """
@@ -87,7 +87,7 @@ bg.fill.solid(); bg.fill.fore_color.rgb = NAVY; bg.line.fill.background()
 text(s, 0.9, 1.15, 11.5, 1.6, "Rent & Maintenance Collection Agent", size=46, bold=True)
 text(s, 0.9, 2.75, 11.5, 0.7, "The financial agent that asks instead of hallucinating.", size=27, color=AMBER, bold=True)
 text(s, 0.9, 3.55, 11.5, 0.6, "Infer-a-Thon X SWOC · Track 1 — Agentic Businesses in India · Swarnnim Agnihotri (solo)", size=17, color=SLATE)
-for i, (n, lab) in enumerate([("6", "demo cases"), ("4", "input formats"), ("3", "languages"), ("42/42", "tests pass"), ("0", "wrong credits")]):
+for i, (n, lab) in enumerate([("6", "demo cases"), ("4", "input formats"), ("3", "languages"), ("98/98", "tests pass"), ("0", "wrong credits")]):
     x = 0.9 + i * 2.35
     box(s, x, 4.7, 2.05, 1.35)
     text(s, x + 0.15, 4.85, 1.75, 0.6, n, size=30, bold=True, color=AMBER, align=PP_ALIGN.CENTER)
@@ -144,7 +144,7 @@ text(s, 0.85, 6.85, 11.6, 0.4, "Live SIE run 2 Dec 2026: backend sie on all 6 ca
 # 4 — Language & format breadth (real case material)
 s = base("Native handling of how India actually pays", "English · Hinglish · Hindi (Devanagari) — 4 input formats, all in the demo")
 cases = [
-    ("CASE 2 · voice note", "\"bhaiya main Ramesh bol raha hu 204 wale flat se, maine barah hazar paanch sau bhej diye hain UPI se…\"", "→ ₹12,500 · flat A-204 · matched 0.70 with evidence", GREEN),
+    ("CASE 2 · voice note", "\"bhaiya main Ramesh bol raha hu 204 wale flat se, maine barah hazar paanch sau bhej diye hain UPI se…\"", "→ ₹12,500 · flat A-204 · matched 0.80 with evidence", GREEN),
     ("CASE 3 · Hindi receipt", "\"श्री हाइट्स सोसायटी रसीद · नाम: सुनीता वर्मा, फ्लैट C-402 · राशि: ₹8,000 नकद\"", "→ partial ₹8,000 of ₹9,000 · ₹1,000 carried · Hindi reply", AMBER),
     ("CASE 6 · screenshot image", "UPI success screen (PNG) → OCR (SIE GLM-OCR, live 2 Dec) → structured fields", "→ ₹14,500 · Amit Patel A-305 · bank-confirmed", TEAL),
 ]
@@ -208,7 +208,7 @@ for i, (a, b, c, col) in enumerate(rows):
     text(s, 1.1, y + 0.16, 3.4, 0.4, a, size=15, bold=True)
     text(s, 4.6, y + 0.16, 4.2, 0.4, b, size=15, color=SLATE)
     text(s, 9.0, y + 0.16, 3.3, 0.4, c, size=15, bold=True, color=col)
-text(s, 0.85, 6.95, 11.6, 0.4, "Summary: paid 3 (2 bank-confirmed, 1 provisional) · partial 1 · asked 1 · held 1 · UTRs in statement 3 · bank sweep: 1 silent credit held · 42/42 tests", size=13, color=SLATE, italic=True)
+text(s, 0.85, 6.95, 11.6, 0.4, "Summary: paid 3 (2 bank-confirmed, 1 provisional) · partial 1 · asked 1 · held 1 · UTRs in statement 3 · bank sweep: 1 silent credit held · 98/98 tests", size=13, color=SLATE, italic=True)
 
 # 8 — Moat
 s = base("Capturing the reality ERPs ignore", "Closest existing products assume the payment happens inside their app")
@@ -229,7 +229,7 @@ text(s, 0.85, 6.3, 11.6, 0.7, "We don't ask India to change how it pays. We make
 # 9 — Maturity + roadmap
 s = base("Built, tested, and honest about what's next", "Deterministic core today; live deployment already running")
 cols = [
-    ("DONE & VERIFIED", ["6-case demo · 4 formats · 3 languages", "42/42 tests (webhook, OCR, reconciliation, bank sweep)", "Live SIE run 2 Dec — backend sie, all 6 cases", "Deployed live 6 Dec — rent-maintenance-agent.onrender.com", "Public repo, MIT, one-command demo"], GREEN),
+    ("DONE & VERIFIED", ["6-case demo · 4 formats · 3 languages", "98/98 tests (webhook, OCR, reconciliation, bank sweep)", "Live SIE run 2 Dec — backend sie, all 6 cases", "Deployed live 6 Dec — rent-maintenance-agent.onrender.com", "Public repo, MIT, one-command demo"], GREEN),
     ("NEXT (DAYS)", ["Mentoring review — 12 Dec", "SIE backend on the live service (key in dashboard)", "Console usage screenshot for the finals deck"], AMBER),
     ("PRODUCTION PATH", ["WhatsApp Business API number + templates", "Bank feed API replacing statement CSV", "Manager review queue for held items", "Per-society pricing: hours saved, not seats"], TEAL),
 ]

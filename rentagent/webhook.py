@@ -7,13 +7,24 @@ send-message-shaped replies. Stdlib-only HTTP server; the payload
 handler is a pure function so it is unit-testable without sockets.
 
 Prototype scope, stated plainly:
-- Ledger state persists to a JSON store file (atomic write) so
-  duplicate protection holds across separate webhook calls.
+- Ledger state persists to a JSON store file (atomic write + fsync)
+  after EVERY message, together with processed WhatsApp message
+  IDs, so duplicate protection and wamid idempotency hold across
+  calls, crashes, and Meta redeliveries. The server is threaded;
+  a lock serializes ledger access so /health never blocks behind
+  a slow SIE call.
+- The bank statement CSV reloads automatically when it changes.
+- Payload-supplied image paths are confined to the media directory
+  (RENTAGENT_MEDIA_DIR, default ./data) — never arbitrary file reads.
 - GET answers Meta's verification handshake (hub.challenge) when the
-  verify token matches WHATSAPP_VERIFY_TOKEN (demo default labelled
-  below — set a real token before any deployment).
-- POST verifies X-Hub-Signature-256 when WHATSAPP_APP_SECRET is set;
-  without a secret the signature is logged as unverified, never
+  verify token matches WHATSAPP_VERIFY_TOKEN. There is NO public
+  default token: when the env var is unset a random ephemeral token
+  is generated at startup (its value is never logged), so the
+  handshake fails closed until a real token is configured.
+- POST verifies X-Hub-Signature-256 and fails closed: a mismatched
+  signature is 403, and when WHATSAPP_APP_SECRET is unset the POST
+  is 403 unless the operator explicitly opts into unsigned demo
+  mode with RENTAGENT_ALLOW_UNSIGNED=1. Unsigned requests are never
   claimed as verified.
 - Real Meta image/audio messages carry media IDs, not files or
   transcripts. Media fetch/transcription are not configured in this
@@ -35,10 +46,12 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import sys
 import tempfile
+import threading
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -46,7 +59,30 @@ from .agent import process_case
 from .reconcile import load_statement
 from .sie import make_sie_client
 
-DEMO_VERIFY_TOKEN = "rentagent-demo-verify"  # demo only; override via env
+def resolve_verify_token(env_token: str | None = None) -> str:
+    """Verify token from WHATSAPP_VERIFY_TOKEN only.
+
+    No public default: when unset, a random ephemeral token is
+    generated for this process and logged ONCE without its value,
+    so Meta's handshake cannot succeed until the operator sets a
+    real WHATSAPP_VERIFY_TOKEN.
+    """
+    token = env_token if env_token is not None else os.environ.get(
+        "WHATSAPP_VERIFY_TOKEN")
+    if token:
+        return token
+    print("webhook: WHATSAPP_VERIFY_TOKEN not set; generated an "
+          "ephemeral verify token for this process (value not "
+          "logged) — set WHATSAPP_VERIFY_TOKEN to configure the "
+          "Meta handshake", file=sys.stderr)
+    return secrets.token_urlsafe(32)
+
+
+def allow_unsigned_demo(env_value: str | None = None) -> bool:
+    """Explicit demo opt-in for unsigned POSTs (RENTAGENT_ALLOW_UNSIGNED=1)."""
+    value = env_value if env_value is not None else os.environ.get(
+        "RENTAGENT_ALLOW_UNSIGNED")
+    return value == "1"
 
 REPO_URL = "https://github.com/swarnnim/rent-maintenance-agent"
 VIDEO_URL = "https://youtu.be/Be9AHU7LXYs"
@@ -99,7 +135,7 @@ Swarnnim Agnihotri (solo). This page is served by the live webhook
 service itself.</p>
 <div class="chips">
 <span>6 demo cases</span><span>4 input formats</span><span>3 languages</span>
-<span>42/42 tests pass</span><span>0 wrong credits</span>
+<span>98/98 tests pass</span><span>0 wrong credits</span>
 <span>Live SIE run 2 Dec 2026: backend “sie”, 6/6 cases</span></div>
 
 <div class="card"><h2>What it does</h2>
@@ -118,7 +154,7 @@ unit-tested. No LLM decides whether money moves.</p>
 <div class="card"><h2>Proof: the 6 demo cases</h2>
 <table><tr><th>Case</th><th>Input</th><th>Outcome</th></tr>
 <tr><td>1</td><td>UPI text (English) — Priya, B-101, ₹10,700 + UTR</td><td>Paid · bank-confirmed</td></tr>
-<tr><td>2</td><td>Voice note (Hinglish) — “204 wale flat… barah hazar paanch sau”</td><td>Messy match 0.70 with evidence · paid, provisional (bank pending)</td></tr>
+<tr><td>2</td><td>Voice note (Hinglish) — “204 wale flat… barah hazar paanch sau”</td><td>Messy match 0.80 with evidence · paid, provisional (bank pending)</td></tr>
 <tr><td>3</td><td>Hindi paper receipt — Sunita, C-402, ₹8,000 of ₹9,000</td><td>Partial · ₹1,000 carried · Hindi reply</td></tr>
 <tr><td>4</td><td>Unclear text — “paise bhej diye hain, dekh lena”</td><td>Asked for flat + amount · no guess</td></tr>
 <tr><td>5</td><td>Duplicate UTR screenshot</td><td>Held for human review · ledger unchanged</td></tr>
@@ -130,7 +166,7 @@ only money when the bank says so.</p></div>
 
 <div class="card"><h2>Verify it yourself</h2>
 <p><code>./demo.sh</code> regenerates every number above ·
-<code>python3 -m unittest discover -s tests</code> runs the 42 tests ·
+<code>python3 -m unittest discover -s tests</code> runs the 98 tests ·
 <code>python3 -m rentagent.webhook --selftest</code> round-trips this
 webhook. Every result labels its per-capability backend (ocr /
 extract / matching); the local fallback is never passed off as SIE.</p>
@@ -147,18 +183,35 @@ society ledger) — no real tenant data. Cost ≈ $0.0003/receipt on SIE.</p>
 
 
 class LedgerStore:
-    """JSON-file ledger state with atomic persistence.
+    """JSON-file ledger state with atomic, durable persistence.
 
     Loads the state file when present (so restarts keep recorded
     payments and duplicate protection), otherwise seeds from the
-    initial ledger. save() writes via a temp file + os.replace so a
-    crash mid-write never corrupts the state.
+    initial ledger. The state file wraps the ledger together with
+    the processed WhatsApp message IDs, so wamid idempotency and
+    duplicate protection survive restarts in the same atomic write.
+    (Legacy bare-ledger state files still load.) save() writes via
+    a temp file + fsync + os.replace + directory fsync, so a crash
+    mid-write never corrupts the state and a completed save is
+    durable. A lock serializes access from the threading server.
     """
 
     def __init__(self, path: str | Path, initial_ledger: dict | None = None):
         self.path = Path(path)
+        self.lock = threading.Lock()
+        self.processed_ids: set[str] = set()
         if self.path.exists():
-            self.ledger = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if (isinstance(data, dict) and isinstance(data.get("ledger"), dict)
+                    and "tenants" in data["ledger"]):
+                self.ledger = data["ledger"]
+                self.processed_ids = set(
+                    data.get("processed_message_ids") or [])
+            elif isinstance(data, dict) and "tenants" in data:
+                self.ledger = data  # legacy bare-ledger state file
+            else:
+                raise ValueError(
+                    f"ledger state at {self.path} is not a ledger")
         elif initial_ledger is not None:
             self.ledger = copy.deepcopy(initial_ledger)
         else:
@@ -171,14 +224,94 @@ class LedgerStore:
                                    prefix=".ledger-", suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(self.ledger, fh, indent=2, ensure_ascii=False)
+                json.dump(
+                    {"ledger": self.ledger,
+                     "processed_message_ids": sorted(self.processed_ids)},
+                    fh, indent=2, ensure_ascii=False)
+                fh.flush()
+                os.fsync(fh.fileno())
             os.replace(tmp, self.path)
+            try:  # make the rename itself durable
+                dir_fd = os.open(str(self.path.parent), os.O_RDONLY)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+            except OSError:
+                pass  # best-effort on filesystems without dir fsync
         except BaseException:
             try:
                 os.unlink(tmp)
             except OSError:
                 pass
             raise
+
+
+class StatementReloader:
+    """Bank statement that reloads when the CSV changes on disk.
+
+    The webhook is long-lived; a statement loaded once at startup
+    would reconcile against stale bank data forever. get() stats
+    the file (cheap) and reloads only on mtime change. A failed
+    reload keeps the previous statement and logs — reconciliation
+    degrades to the last good data, never to a crash.
+    """
+
+    def __init__(self, path: str | Path | None):
+        self.path = Path(path) if path else None
+        self._mtime: float | None = None
+        self._statement: dict | None = None
+        self._warned_missing = False
+
+    def get(self) -> dict | None:
+        if self.path is None:
+            return None
+        try:
+            mtime = self.path.stat().st_mtime
+        except OSError:
+            if not self._warned_missing:
+                print(f"webhook: bank statement {self.path} not found; "
+                      "settlement reconciliation disabled until it "
+                      "appears", file=sys.stderr)
+                self._warned_missing = True
+            return self._statement
+        if mtime != self._mtime:
+            try:
+                self._statement = load_statement(self.path)
+                print(f"webhook: bank statement reloaded "
+                      f"({len(self._statement)} UTRs)", file=sys.stderr)
+            except Exception as exc:
+                print(f"webhook: statement reload failed "
+                      f"({type(exc).__name__}: {exc}); keeping previous",
+                      file=sys.stderr)
+            self._mtime = mtime
+        return self._statement
+
+
+_MEDIA_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def allowed_media_path(path: str) -> str | None:
+    """Resolve a payload-supplied image path inside the media dir.
+
+    Webhook payloads are untrusted input (especially while no app
+    secret is configured): an image `path` must never become an
+    arbitrary local file read. Only image-suffixed files under
+    RENTAGENT_MEDIA_DIR (default: ./data) are accepted; anything
+    else returns None and the message is labelled path_rejected.
+    """
+    if not path:
+        return None
+    root = Path(os.environ.get("RENTAGENT_MEDIA_DIR", "data")).resolve()
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    candidate = candidate.resolve()
+    if candidate.suffix.lower() not in _MEDIA_SUFFIXES:
+        return None
+    if not candidate.is_relative_to(root):
+        return None
+    return str(candidate)
 
 
 def verify_signature(body: bytes, signature_header: str | None,
@@ -194,34 +327,72 @@ def verify_signature(body: bytes, signature_header: str | None,
         return "invalid"
     expected = "sha256=" + hmac.new(
         app_secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-    return ("verified" if hmac.compare_digest(expected, signature_header)
-            else "invalid")
+    # Compare as bytes: compare_digest on str raises TypeError for
+    # non-ASCII headers, which would crash the handler instead of
+    # returning "invalid".
+    return ("verified" if hmac.compare_digest(
+        expected.encode("utf-8"), signature_header.encode("utf-8"))
+        else "invalid")
+
+
+def _as_dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _as_list(value) -> list:
+    return value if isinstance(value, list) else []
 
 
 def payload_to_cases(payload: dict) -> list[dict]:
-    """Meta Cloud API webhook payload -> pipeline case dicts."""
+    """Meta Cloud API webhook payload -> pipeline case dicts.
+
+    Fully defensive about shapes: a malformed entry/change/message
+    is skipped, never an exception. Unsupported message types
+    (sticker, location, ...) are logged to stderr, not silently
+    dropped. Each case carries the WhatsApp message ID (wamid) for
+    idempotency; image paths are confined to the media directory.
+    """
     cases: list[dict] = []
-    for entry in payload.get("entry", []):
-        for change in entry.get("changes", []):
-            value = change.get("value", {})
-            for msg in value.get("messages", []):
+    for entry in _as_list(_as_dict(payload).get("entry")):
+        for change in _as_list(_as_dict(entry).get("changes")):
+            value = _as_dict(_as_dict(change).get("value"))
+            for msg in _as_list(value.get("messages")):
+                if not isinstance(msg, dict):
+                    continue
                 ts = msg.get("timestamp")
-                received = (datetime.fromtimestamp(int(ts), tz=timezone.utc)
-                            .isoformat() if ts else
-                            datetime.now(timezone.utc).isoformat())
+                try:
+                    received = datetime.fromtimestamp(
+                        int(ts), tz=timezone.utc).isoformat()
+                except (TypeError, ValueError, OverflowError, OSError):
+                    # Missing/non-numeric timestamp: fall back to now
+                    # rather than crashing the whole payload.
+                    received = datetime.now(timezone.utc).isoformat()
                 base = {"case_id": f"wa-{msg.get('id', len(cases))}",
+                        "message_id": msg.get("id"),
                         "channel": "whatsapp", "received_at": received,
                         "from": msg.get("from", "")}
                 mtype = msg.get("type")
                 if mtype == "text":
+                    body = _as_dict(msg.get("text")).get("body", "")
                     cases.append({**base, "format": "text",
-                                  "text": msg["text"]["body"]})
+                                  "text": body if isinstance(body, str)
+                                  else ""})
                 elif mtype == "image":
-                    img = msg.get("image", {})
+                    img = _as_dict(msg.get("image"))
+                    raw_path = img.get("path", "")
+                    image_path = allowed_media_path(
+                        raw_path if isinstance(raw_path, str) else "")
                     case = {**base, "format": "image",
-                            "image_path": img.get("path", ""),
+                            "image_path": image_path or "",
                             "text": img.get("caption", "")}
-                    if img.get("id") and not img.get("path"):
+                    if raw_path and not image_path:
+                        # Untrusted path outside the media directory:
+                        # never read it; label and ask for details.
+                        case["media_fetch"] = "path_rejected"
+                        print(f"webhook: rejected image path outside "
+                              f"media dir (wamid {msg.get('id')})",
+                              file=sys.stderr)
+                    elif img.get("id") and not raw_path:
                         # Real Meta payloads carry a media ID. Fetch is
                         # not configured: label it; OCR reports
                         # unavailable and the agent asks for details.
@@ -229,14 +400,50 @@ def payload_to_cases(payload: dict) -> list[dict]:
                         case["media_fetch"] = "not_configured"
                     cases.append(case)
                 elif mtype == "audio":
-                    aud = msg.get("audio", {})
+                    aud = _as_dict(msg.get("audio"))
                     case = {**base, "format": "voice_transcript",
                             "text": aud.get("transcript", "")}
                     if aud.get("id") and not aud.get("transcript"):
                         case["media_id"] = aud["id"]
                         case["media_fetch"] = "not_configured"
                     cases.append(case)
+                else:
+                    print(f"webhook: unsupported message type "
+                          f"{mtype!r} (wamid {msg.get('id')}) ignored",
+                          file=sys.stderr)
     return cases
+
+
+def decode_webhook_body(raw: bytes, signature_header: str | None,
+                        app_secret: str | None,
+                        allow_unsigned: bool | None = None
+                        ) -> tuple[int, dict | None, str]:
+    """Verify + parse a POST body. Returns (http_status, payload, verdict).
+
+    The signature is verified over the body EXACTLY as received —
+    substituting b"{}" for an empty body before verification would
+    reject a legitimately signed empty body and mislabel the
+    verdict. An empty body that verifies parses as {}.
+
+    Fail closed: a mismatched signature (secret set) is 403, and
+    with no secret configured the POST is 403 unless the operator
+    explicitly opted into unsigned demo mode
+    (RENTAGENT_ALLOW_UNSIGNED=1, or allow_unsigned=True).
+    """
+    if allow_unsigned is None:
+        allow_unsigned = allow_unsigned_demo()
+    verdict = verify_signature(raw, signature_header, app_secret)
+    if verdict == "invalid":
+        return 403, None, verdict
+    if verdict == "unverified-no-secret" and not allow_unsigned:
+        return 403, None, verdict
+    try:
+        payload = json.loads(raw if raw.strip() else b"{}")
+    except ValueError:
+        return 400, None, verdict
+    if not isinstance(payload, dict):
+        return 400, None, verdict
+    return 200, payload, verdict
 
 
 def handle_payload(payload: dict, ledger: dict, sie=None,
@@ -244,27 +451,79 @@ def handle_payload(payload: dict, ledger: dict, sie=None,
                    store: LedgerStore | None = None) -> dict:
     """Run every message in the payload; return send-shaped replies.
 
-    With a LedgerStore, the store's ledger is mutated in place and
-    persisted after the payload, so duplicate protection holds across
-    calls. Without one, a deep copy is used (stateless, for tests).
+    Reliability contract (with a LedgerStore):
+    - Each message is persisted immediately after it processes
+      (ledger mutation + wamid in one atomic save), so a crash
+      mid-batch can neither lose an earlier payment nor duplicate
+      it on Meta's retry.
+    - A redelivered wamid is ignored: no re-processing, no second
+      reply (counted in duplicates_ignored).
+    - A message that raises is rolled back to its pre-message
+      snapshot, logged, and answered with an "error" reply; the
+      rest of the batch still processes, and the failed wamid is
+      NOT marked processed, so a retry can succeed.
+    Without a store, a deep copy is used (stateless, for tests);
+    wamid dedupe still applies within the payload.
     """
     working = store.ledger if store is not None else copy.deepcopy(ledger)
-    replies = []
-    for case in payload_to_cases(payload):
-        result = process_case(case, working, sie=sie, statement=statement)
-        reply = result["reply"]
-        replies.append({
-            "messaging_product": "whatsapp",
-            "to": case.get("from", ""),
-            "type": "text",
-            "text": {"body": reply["text"]},
-            "agent_status": reply["status"],       # sent | ask | held_for_review
-            "rule_outcome": result["rule"]["outcome"],
-            "settlement": result.get("reconciliation", {}).get("settlement"),
-        })
+    seen: set[str] = set(store.processed_ids) if store is not None else set()
+    replies: list[dict] = []
+    duplicates_ignored = 0
+
+    def _run() -> None:
+        nonlocal duplicates_ignored
+        for case in payload_to_cases(payload):
+            message_id = case.get("message_id")
+            if message_id and message_id in seen:
+                duplicates_ignored += 1
+                continue
+            snapshot = copy.deepcopy(working)
+            try:
+                result = process_case(case, working, sie=sie,
+                                      statement=statement)
+            except Exception as exc:
+                print(f"webhook: message {message_id or case['case_id']} "
+                      f"failed: {type(exc).__name__}: {exc}",
+                      file=sys.stderr)
+                working.clear()
+                working.update(snapshot)  # roll back any partial mutation
+                replies.append({
+                    "messaging_product": "whatsapp",
+                    "to": case.get("from", ""),
+                    "type": "text",
+                    "text": {"body": "Sorry, we could not process your "
+                                     "message just now. Please resend "
+                                     "your payment details."},
+                    "agent_status": "error",
+                    "rule_outcome": "error",
+                    "settlement": None,
+                })
+                continue
+            reply = result["reply"]
+            replies.append({
+                "messaging_product": "whatsapp",
+                "to": case.get("from", ""),
+                "type": "text",
+                "text": {"body": reply["text"]},
+                "agent_status": reply["status"],  # sent | ask | held_for_review
+                "rule_outcome": result["rule"]["outcome"],
+                "settlement": result.get("reconciliation", {}).get("settlement"),
+            })
+            if message_id:
+                seen.add(message_id)
+                if store is not None:
+                    store.processed_ids.add(message_id)
+            if store is not None:
+                store.save()  # persist THIS message before the next
+
     if store is not None:
-        store.save()
-    return {"replies": replies, "updated_ledger": working}
+        with store.lock:
+            _run()
+    else:
+        _run()
+    return {"replies": replies,
+            "duplicates_ignored": duplicates_ignored,
+            "updated_ledger": working}
 
 
 SAMPLE_PAYLOAD = {
@@ -308,16 +567,21 @@ def main(argv: list[str] | None = None) -> int:
     statement = (load_statement(args.statement)
                  if args.statement.exists() else None)
     sie = make_sie_client()
-    verify_token = os.environ.get("WHATSAPP_VERIFY_TOKEN",
-                                  DEMO_VERIFY_TOKEN)
+    verify_token = resolve_verify_token()
     app_secret = os.environ.get("WHATSAPP_APP_SECRET")
+    unsigned_demo = allow_unsigned_demo()
+    if not app_secret and not unsigned_demo:
+        print("webhook: WHATSAPP_APP_SECRET not set and "
+              "RENTAGENT_ALLOW_UNSIGNED != 1 — POSTs will be "
+              "rejected (403) until a secret or the explicit "
+              "unsigned-demo opt-in is configured", file=sys.stderr)
 
     if args.selftest:
         out = handle_payload(SAMPLE_PAYLOAD, ledger, sie=sie,
                              statement=statement)
         page = landing_html(sie_configured=sie is not None).decode()
         assert "Rent &amp; Maintenance Collection Agent" in page
-        assert "42/42 tests pass" in page
+        assert "98/98 tests pass" in page
         if sie is not None:
             assert "configured with the SIE backend" in page
         else:
@@ -329,6 +593,46 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     store = LedgerStore(args.state, ledger)
+    reloader = StatementReloader(args.statement)
+    handler = make_handler(store, ledger, sie=sie,
+                           statement_getter=reloader.get,
+                           verify_token=verify_token,
+                           app_secret=app_secret,
+                           allow_unsigned=unsigned_demo)
+    print(f"WhatsApp webhook listening on :{args.port} "
+          f"(backend: {'sie' if sie else 'local-fallback'}, "
+          f"state: {args.state})")
+    make_server(args.port, handler).serve_forever()
+    return 0
+
+
+def _health_body(sie) -> bytes:
+    """Health text: always starts "ok"; SIE capability state appended
+    so a failed SIE probe is visible to operators, not swallowed."""
+    if sie is None:
+        return b"ok"
+    caps = getattr(sie, "capabilities", {}) or {}
+    encode = caps.get("encode")
+    state = "ok" if encode else f"failed:{getattr(sie, 'last_error', None)}"
+    return f"ok sie_encode={state}".encode()
+
+
+def make_handler(store: LedgerStore, ledger: dict, sie=None,
+                 statement_getter=lambda: None,
+                 verify_token: str | None = None,
+                 app_secret: str | None = None,
+                 allow_unsigned: bool | None = None):
+    """Build the HTTP handler class bound to this service's state.
+
+    verify_token=None resolves via resolve_verify_token() (env or
+    ephemeral random — never a public default). allow_unsigned=None
+    reads RENTAGENT_ALLOW_UNSIGNED; without a secret or that opt-in
+    POSTs fail closed with 403.
+    """
+    if verify_token is None:
+        verify_token = resolve_verify_token()
+    if allow_unsigned is None:
+        allow_unsigned = allow_unsigned_demo()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # landing + health + Meta verification handshake
@@ -356,29 +660,57 @@ def main(argv: list[str] | None = None) -> int:
             if parsed.path in ("/health", "/webhook"):
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b"ok")
+                self.wfile.write(_health_body(sie))
                 return
             self.send_response(404)
             self.end_headers()
             self.wfile.write(b"not found")
 
         def do_POST(self):
-            length = int(self.headers.get("Content-Length", 0))
-            raw = self.rfile.read(length) or b"{}"
-            verdict = verify_signature(
-                raw, self.headers.get("X-Hub-Signature-256"), app_secret)
-            if verdict == "invalid":
-                self.send_response(403)
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                self.send_response(400)
                 self.end_headers()
                 return
+            if length < 0:
+                self.send_response(400)
+                self.end_headers()
+                return
+            if length > 5_000_000:
+                self.send_response(413)
+                self.end_headers()
+                return
+            raw = self.rfile.read(length)
+            status, payload, verdict = decode_webhook_body(
+                raw, self.headers.get("X-Hub-Signature-256"), app_secret,
+                allow_unsigned=allow_unsigned)
             if verdict == "unverified-no-secret":
                 print("webhook: signature unverified "
-                      "(WHATSAPP_APP_SECRET not configured)",
+                      "(WHATSAPP_APP_SECRET not configured; "
+                      + ("accepted under RENTAGENT_ALLOW_UNSIGNED=1 "
+                         "demo opt-in)" if status == 200 else
+                         "rejected — fail closed)"),
                       file=sys.stderr)
-            payload = json.loads(raw)
-            out = handle_payload(payload, ledger, sie=sie,
-                                 statement=statement, store=store)
-            body = json.dumps({"replies": out["replies"]},
+            if status != 200 or payload is None:
+                self.send_response(status)
+                self.end_headers()
+                return
+            try:
+                out = handle_payload(payload, ledger, sie=sie,
+                                     statement=statement_getter(),
+                                     store=store)
+            except Exception as exc:  # last-resort guard: never drop
+                print(f"webhook: payload handling failed: "
+                      f"{type(exc).__name__}: {exc}", file=sys.stderr)
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error": "internal"}')
+                return
+            body = json.dumps({"replies": out["replies"],
+                               "duplicates_ignored":
+                                   out["duplicates_ignored"]},
                               ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -388,11 +720,13 @@ def main(argv: list[str] | None = None) -> int:
         def log_message(self, *a):  # keep stdout clean
             pass
 
-    print(f"WhatsApp webhook listening on :{args.port} "
-          f"(backend: {'sie' if sie else 'local-fallback'}, "
-          f"state: {args.state})")
-    HTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
-    return 0
+    return Handler
+
+
+def make_server(port: int, handler_cls) -> ThreadingHTTPServer:
+    """Threading server: a slow SIE call on one POST must never
+    block /health or other tenants' messages."""
+    return ThreadingHTTPServer(("0.0.0.0", port), handler_cls)
 
 
 if __name__ == "__main__":

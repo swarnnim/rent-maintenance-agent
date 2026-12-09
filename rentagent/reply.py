@@ -3,7 +3,8 @@
 Held replies are worded per guard flag — a disputing tenant never
 receives duplicate wording. The provisional-settlement sentence is
 localized and sits before the society sign-off. The month named in a
-reply comes from the payment record's date, never a hardcoded month.
+reply is the ledger's billing month (a January payment for December
+dues is December rent), never a hardcoded month.
 """
 
 from __future__ import annotations
@@ -26,19 +27,26 @@ _PROVISIONAL = {
 }
 
 
-def _month_name(language: str, record: dict, month_label: str) -> str:
-    """Month name from the record date (falls back to the label)."""
+def _month_name(language: str, record: dict,
+                month_label: str | None) -> str:
+    """Month name for the reply: the BILLING month when known.
+
+    A payment made on 1 January for December dues is December rent;
+    naming the payment month would mislabel it. The ledger's billing
+    month (month_label) wins; the record date is only a fallback
+    when no billing month is supplied.
+    """
     month_num = None
-    raw = (record or {}).get("date") or ""
-    try:
-        month_num = int(raw[5:7])
-    except (ValueError, IndexError):
-        month_num = None
-    if month_num is None or not 1 <= month_num <= 12:
+    for raw in (month_label or "", (record or {}).get("date") or ""):
         try:
-            month_num = int(month_label[5:7])
+            month_num = int(raw[5:7])
         except (ValueError, IndexError):
-            month_num = 12
+            month_num = None
+        if month_num is not None and 1 <= month_num <= 12:
+            break
+        month_num = None
+    if month_num is None:
+        month_num = 12
     if language == "hindi":
         return _MONTHS_HI[month_num - 1]
     return _MONTHS_EN[month_num - 1]
@@ -84,6 +92,24 @@ def _held_text(language: str, first: str, amount, ref: str,
                       f"(संदर्भ {ref}) मिला है। यह पिछली प्रविष्टि से मेल "
                       "खाता है, इसलिए हमारी टीम सत्यापन करके शीघ्र पुष्टि "
                       "करेगी। — श्री हाइट्स सोसायटी"),
+        }
+    elif "sender_mismatch" in flags:
+        texts = {
+            "english": (f"Thank you, {first}. We received your payment of "
+                        f"{_fmt(amount)} (ref {ref}). The number this "
+                        "message came from does not match the number on "
+                        "your account, so our team is verifying it and "
+                        "will confirm shortly. — Shree Heights Society"),
+            "hinglish": (f"Dhanyavaad {first} ji. Aapka {_fmt(amount)} ka "
+                         f"payment (ref {ref}) mil gaya hai. Jis number se "
+                         "yeh message aaya hai woh aapke khaate ke number "
+                         "se alag hai, isliye hamari team verify karke "
+                         "jald confirm karegi. — Shree Heights Society"),
+            "hindi": (f"धन्यवाद {first} जी। आपका {_fmt(amount)} का भुगतान "
+                      f"(संदर्भ {ref}) मिला है। जिस नंबर से यह संदेश आया है "
+                      "वह आपके खाते के नंबर से भिन्न है, इसलिए हमारी टीम "
+                      "सत्यापन करके शीघ्र पुष्टि करेगी। "
+                      "— श्री हाइट्स सोसायटी"),
         }
     elif "dispute_language" in flags:
         texts = {
@@ -143,11 +169,25 @@ def _with_provisional(text: str, language: str) -> str:
     return text + " " + sentence
 
 
+def _safe_language(language: str | None, fallback: str | None) -> str:
+    """Only english/hinglish/hindi have reply texts; anything else in
+    a ledger must degrade to a known language, never KeyError.
+    Casing/whitespace in the ledger ("Hindi", " ENGLISH ") is
+    normalized so the tenant still gets their language."""
+    normalized = (language or "").strip().lower()
+    if normalized in _PROVISIONAL:
+        return normalized
+    normalized_fallback = (fallback or "").strip().lower()
+    return (normalized_fallback if normalized_fallback in _PROVISIONAL
+            else "english")
+
+
 def compose_reply(record: dict, tenant: dict | None, rule: dict,
-                  guard: dict, month_label: str = "2026-12",
+                  guard: dict, month_label: str | None = None,
                   settlement: str | None = None) -> dict:
     """Return {language, text, status} — status: sent | held_for_review | ask."""
-    language = (tenant or {}).get("language") or record["language"]
+    language = _safe_language((tenant or {}).get("language"),
+                              record.get("language"))
     name = (tenant or {}).get("name", "")
     first = name.split()[0] if name else ""
     amount = record.get("amount_inr")
@@ -155,6 +195,22 @@ def compose_reply(record: dict, tenant: dict | None, rule: dict,
     mode = (record.get("mode") or "payment").upper()
     balance = rule["balance_after_inr"]
     outcome = rule["outcome"]
+
+    if outcome == "needs_clarification":
+        texts = {
+            "english": ("Thank you for the update. The payment date in "
+                        "your message does not look valid — could you "
+                        "please confirm the correct date you paid, so "
+                        "we can credit the right account?"),
+            "hinglish": ("Payment ki jaankari ke liye dhanyavaad. Aapke "
+                         "message mein di gayi payment date sahi nahi lag "
+                         "rahi — kripya sahi date bata dijiye, taaki hum "
+                         "sahi khaate mein entry kar saken."),
+            "hindi": ("जानकारी के लिए धन्यवाद। आपके संदेश में दी गई भुगतान "
+                      "तिथि सही नहीं लग रही — कृपया सही तिथि बता दीजिए, "
+                      "ताकि हम सही खाते में प्रविष्टि कर सकें।"),
+        }
+        return {"language": language, "text": texts[language], "status": "ask"}
 
     if outcome == "ask_amount" or tenant is None:
         texts = {
@@ -238,7 +294,7 @@ def compose_reminder(tenant: dict, month_label: str = "2026-12") -> dict:
     Drafts are held for the manager to send — the agent never
     auto-sends reminders.
     """
-    language = tenant.get("language") or "english"
+    language = _safe_language(tenant.get("language"), "english")
     first = (tenant.get("name") or "").split()[0] if tenant.get("name") else ""
     balance = tenant.get("balance_due_inr", 0)
     month = _month_name(language, {"date": f"{month_label}-01"}, month_label)

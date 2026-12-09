@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 
 ENCODE_MODEL = "BAAI/bge-m3"  # verified live on SIE Serverless, 2 Dec 2026
 RERANK_MODEL = "Qwen/Qwen3-Reranker-0.6B"  # verified live 2 Dec 2026 (bge-reranker-v2-m3 is not in the Serverless catalog)
@@ -23,12 +24,21 @@ EXTRACT_LABELS = ["person", "money", "date", "flat number", "payment reference"]
 
 
 def sigmoid(x: float) -> float:
-    """Monotonic (0, 1) normalisation for cross-encoder logits."""
+    """Monotonic (0, 1) normalisation for cross-encoder logits.
+
+    Numerically stable for extreme finite logits: the naive
+    1/(1+exp(-x)) overflows math.exp for x << 0 (exp(1000) raises
+    OverflowError), so the exponent is always of a non-positive
+    number.
+    """
     if x == float("-inf"):
         return 0.0
     if x == float("inf"):
         return 1.0
-    return 1.0 / (1.0 + math.exp(-x))
+    if x >= 0:
+        return 1.0 / (1.0 + math.exp(-x))
+    exp_x = math.exp(x)
+    return exp_x / (1.0 + exp_x)
 
 
 class SieClient:
@@ -69,6 +79,12 @@ class SieClient:
         except Exception as exc:
             self.capabilities["encode"] = False
             self.last_error = type(exc).__name__
+            # Surface the degradation where an operator will see it
+            # (stderr log + /health), not just in a silent attribute.
+            print(f"SIE probe failed: {type(exc).__name__}: {exc} — "
+                  "encode capability disabled; extract/OCR may still "
+                  "work and results will label the fallback honestly",
+                  file=sys.stderr, flush=True)
 
     @staticmethod
     def _to_list(vec) -> list[float]:
@@ -100,10 +116,25 @@ class SieClient:
             items = [self._Item(text=c) for c in candidates]
             result = self._client.score(
                 RERANK_MODEL, self._Item(text=query), items)
+            # Completeness validation: every candidate must be scored
+            # exactly once. A missing candidate must not silently
+            # score 0 and a duplicate must not silently overwrite —
+            # an incomplete/duplicated rerank is discarded whole and
+            # the caller falls back to encode-only, labelled as such.
+            seen: set[int] = set()
             raw = [float("-inf")] * len(candidates)
             for entry in result["scores"]:
                 idx = int(str(entry["item_id"]).rsplit("-", 1)[-1])
+                if idx < 0 or idx >= len(candidates) or idx in seen:
+                    raise ValueError(
+                        f"rerank returned duplicate/out-of-range "
+                        f"candidate index {idx}")
+                seen.add(idx)
                 raw[idx] = float(entry["score"])
+            if seen != set(range(len(candidates))):
+                raise ValueError(
+                    f"rerank scored {len(seen)} of {len(candidates)} "
+                    "candidates")
             finite = [s for s in raw if s != float("-inf")]
             if finite and all(0.0 <= s <= 1.0 for s in finite):
                 scores = [s if s != float("-inf") else 0.0 for s in raw]
@@ -138,8 +169,11 @@ class SieClient:
                 text = "\n".join(p for p in parts if p)
                 self.capabilities["ocr"] = bool(text)
                 return text
-            self.capabilities["ocr"] = bool(result)
-            return str(result)
+            # A None result must become "" — str(None) == "None"
+            # would be truthy and leak into the record as OCR text.
+            text = "" if result is None else str(result)
+            self.capabilities["ocr"] = bool(text.strip())
+            return text
         except Exception as exc:
             self.capabilities["ocr"] = False
             self.last_error = type(exc).__name__

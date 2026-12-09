@@ -20,21 +20,60 @@ to send), skipping tenants whose silent credit is already proposed.
 from __future__ import annotations
 
 import csv
+import re
+import sys
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 
 def load_statement(path: str | Path) -> dict[str, dict]:
-    """UTR -> {date, amount_inr, narration} from a statement CSV."""
+    """UTR -> {date, amount_inr, narration} from a statement CSV.
+
+    Amounts may be comma-formatted ("11,800") or carry paise
+    ("10700.50"); both parse to whole rupees (paise rounded half-up,
+    never truncated toward a false confirmation). A row whose amount
+    cannot be parsed fails loudly with its UTR — a bank credit must
+    never vanish silently.
+    """
     statement: dict[str, dict] = {}
     with open(path, newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             utr = (row.get("utr") or "").strip()
-            if utr:
-                statement[utr] = {
-                    "date": row.get("date", ""),
-                    "amount_inr": int(float(row["amount_inr"])),
-                    "narration": row.get("narration", ""),
-                }
+            if not utr:
+                continue
+            raw = (row.get("amount_inr") or "").strip().replace(",", "")
+            if not raw:
+                # Blank amount (e.g. a charges/debit row in a bank
+                # export): not a credit. Skip it loudly on stderr —
+                # never crash the load, never vanish silently.
+                print(f"statement row UTR {utr}: blank amount skipped",
+                      file=sys.stderr)
+                continue
+            try:
+                amount = int(Decimal(raw).quantize(
+                    Decimal("1"), rounding=ROUND_HALF_UP))
+            except InvalidOperation as exc:
+                raise ValueError(
+                    f"statement row UTR {utr}: unparseable amount "
+                    f"{row.get('amount_inr')!r}") from exc
+            entry = {
+                "date": row.get("date", ""),
+                "amount_inr": amount,
+                "narration": row.get("narration", ""),
+            }
+            if utr in statement:
+                # Duplicate UTR row: keep the FIRST occurrence and
+                # flag the duplicate — never silently overwrite a
+                # bank credit with a later row.
+                first = statement[utr]
+                first.setdefault("duplicates", []).append(entry)
+                first["duplicate_count"] = len(first["duplicates"])
+                print(f"statement row UTR {utr}: duplicate row "
+                      f"(₹{amount}, {entry['date']}) flagged; first "
+                      f"occurrence (₹{first['amount_inr']}, "
+                      f"{first['date']}) kept", file=sys.stderr)
+                continue
+            statement[utr] = entry
     return statement
 
 
@@ -49,44 +88,77 @@ def reconcile(record: dict, statement: dict[str, dict] | None) -> dict:
         return {"settlement": "provisional", "bank_amount_inr": None,
                 "note": "UTR not in bank statement yet; credit is "
                         "provisional until the bank confirms."}
-    if amount is not None and entry["amount_inr"] != amount:
+    if amount is None:
+        # A UTR with no claimed amount cannot be "confirmed": there
+        # is no amount to match against the bank's figure.
+        return {"settlement": "provisional",
+                "bank_amount_inr": entry["amount_inr"],
+                "bank_date": entry.get("date", ""),
+                "note": "UTR is in the bank statement but no amount "
+                        "was claimed; cannot confirm an amount match."}
+    if entry["amount_inr"] != amount:
         return {"settlement": "mismatch",
                 "bank_amount_inr": entry["amount_inr"],
+                "bank_date": entry.get("date", ""),
                 "note": f"Bank shows ₹{entry['amount_inr']} for this UTR, "
                         f"tenant claimed ₹{amount}; held for review."}
     return {"settlement": "confirmed",
             "bank_amount_inr": entry["amount_inr"],
+            "bank_date": entry.get("date", ""),
             "note": "UTR and amount match the bank statement."}
 
 
 def _propose_tenant(entry: dict, tenants: list[dict]) -> dict:
     """Score tenants against a statement credit's narration + amount."""
     narration = (entry.get("narration") or "").lower()
-    best = {"tenant_id": None, "flat": None, "confidence": 0.0,
-            "evidence": []}
+    # Token matching, not substrings: "B-207" must not match inside
+    # "B-2070", nor a name inside a longer word.
+    narration_tokens = set(re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)?",
+                                      narration))
+    scored = []
     for tenant in tenants:
         score, evidence = 0.0, []
         names = [tenant["name"]] + tenant.get("aliases", [])
-        if any(name.lower() in narration for name in names if name):
+        def _name_in_narration(name: str) -> bool:
+            name_tokens = set(re.findall(r"[a-z0-9]+", name.lower()))
+            return bool(name_tokens) and name_tokens <= narration_tokens
+
+        if any(_name_in_narration(name) for name in names if name):
             score += 0.4
             evidence.append(f"narration names {tenant['name']}")
-        if tenant["flat"].lower() in narration:
+        if tenant["flat"].lower() in narration_tokens:
             score += 0.4
             evidence.append(f"narration shows flat {tenant['flat']}")
         if entry["amount_inr"] == tenant.get("balance_due_inr"):
             score += 0.2
             evidence.append(
                 f"amount ₹{entry['amount_inr']} equals balance due")
-        if score > best["confidence"]:
-            best = {"tenant_id": tenant["tenant_id"],
-                    "flat": tenant["flat"],
-                    "confidence": round(score, 2),
-                    "evidence": evidence}
-    if best["confidence"] < 0.6:
-        best = {**best, "tenant_id": None, "flat": None,
+        scored.append({"tenant_id": tenant["tenant_id"],
+                       "flat": tenant["flat"],
+                       "confidence": round(score, 2),
+                       "evidence": evidence})
+    if not scored:
+        return {"tenant_id": None, "flat": None, "confidence": 0.0,
+                "evidence": ["no tenants in ledger"]}
+    best_score = max(s["confidence"] for s in scored)
+    winners = [s for s in scored if s["confidence"] == best_score]
+    if best_score < 0.6:
+        best = winners[0]
+        return {**best, "tenant_id": None, "flat": None,
                 "evidence": best["evidence"] + [
                     "no tenant clears the proposal threshold"]}
-    return best
+    if len(winners) > 1:
+        # A tie must not silently pick the first tenant: proposing
+        # the wrong tenant also suppresses the right tenant's due
+        # reminder. Propose nobody; the manager decides.
+        return {"tenant_id": None, "flat": None,
+                "confidence": best_score,
+                "evidence": [
+                    f"ambiguous: {len(winners)} tenants tie at "
+                    f"{best_score} ("
+                    + ", ".join(w["tenant_id"] for w in winners)
+                    + "); manager to confirm"]}
+    return winners[0]
 
 
 def bank_first_sweep(statement: dict[str, dict] | None, ledger: dict,
@@ -108,6 +180,16 @@ def bank_first_sweep(statement: dict[str, dict] | None, ledger: dict,
         ref = (update.get("payment_recorded") or {}).get("reference")
         if ref:
             claimed.add(str(ref))
+        # A UTR a tenant claimed but that is held (amount mismatch /
+        # duplicate / guard hold) is already with the manager — the
+        # sweep must not surface it again as a silent, unclaimed
+        # credit.
+        if (r.get("rule") or {}).get("outcome") in (
+                "settlement_mismatch_hold", "duplicate_hold",
+                "held_for_review"):
+            held_ref = (r.get("record") or {}).get("reference")
+            if held_ref:
+                claimed.add(str(held_ref))
     sweep = []
     for utr, entry in statement.items():
         if str(utr) in claimed:
@@ -118,6 +200,7 @@ def bank_first_sweep(statement: dict[str, dict] | None, ledger: dict,
             "date": entry.get("date", ""),
             "amount_inr": entry["amount_inr"],
             "narration": entry.get("narration", ""),
+            "statement_duplicate_rows": entry.get("duplicate_count", 0),
             "proposed_tenant_id": proposal["tenant_id"],
             "proposed_flat": proposal["flat"],
             "confidence": proposal["confidence"],

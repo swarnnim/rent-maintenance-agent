@@ -24,7 +24,7 @@ def ocr_image(image_path: str | Path, sie=None) -> dict:
     path = Path(image_path)
     if sie is not None:
         text = sie.ocr_image(path)
-        if text:
+        if text and text.strip():
             return {"text": text, "ocr_backend": "sie", "model": OCR_MODEL}
     sidecar = path.with_suffix(".txt")
     if sidecar.exists():

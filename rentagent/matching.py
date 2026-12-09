@@ -19,6 +19,7 @@ SIE failure degrades the label honestly instead of claiming full SIE.
 
 from __future__ import annotations
 
+import math
 import re
 
 from .sie import SieClient, cosine
@@ -42,24 +43,49 @@ def _flat_score(record_flat: str | None, tenant_flat: str) -> tuple[float, str |
 
 
 def _name_score(record: dict, tenant: dict) -> tuple[float, str | None]:
+    """Best name evidence across the full name and every alias.
+
+    Scores every name and keeps the best: an early alias's first-name
+    hit (0.20) must not shadow a later alias's full-token match
+    (0.30) — e.g. Ramesh's "204 wale" alias in the voice-note case.
+    Ties keep the earliest name, so the full name beats an alias.
+    """
     text_tokens = _tokens(record["raw_text"])
-    names = [tenant["name"]] + tenant.get("aliases", [])
-    for name in names:
+    best: tuple[float, str | None] = (0.0, None)
+    for name in [tenant["name"]] + tenant.get("aliases", []):
         name_tokens = _tokens(name)
         if name_tokens and name_tokens <= text_tokens:
-            return 0.30, f"name/alias '{name}' in message"
-        first = name.split()[0].lower() if name.split() else ""
-        if first and first in text_tokens and len(first) > 2:
-            return 0.20, f"first name '{first}' in message"
-    return 0.0, None
+            candidate = (0.30, f"name/alias '{name}' in message")
+        else:
+            first = name.split()[0].lower() if name.split() else ""
+            candidate = ((0.20, f"first name '{first}' in message")
+                         if first and first in text_tokens
+                         and len(first) > 2 else (0.0, None))
+        if candidate[0] > best[0]:
+            best = candidate
+    return best
 
 
 def match_tenant(record: dict, ledger: dict,
                  sie: SieClient | None = None) -> dict:
     """Return {status: matched|ask, tenant_id, confidence, evidence, candidates}."""
     tenants = ledger["tenants"]
+    if not tenants:
+        # No ledger entries to match against: ask, never crash on
+        # scored[0] (an empty ledger must not take the webhook down).
+        return {
+            "status": "ask",
+            "tenant_id": None,
+            "confidence": 0.0,
+            "evidence": ["no tenants in ledger"],
+            "candidates": [],
+            "matching_backend": "local-fallback",
+            "rerank_status": "not_attempted",
+            "sie_error": None,
+        }
     semantic: dict[str, float] = {}
     backend = "local-fallback"
+    rerank_status = "not_attempted"
     sie_error: str | None = None
     if sie is not None:
         try:
@@ -74,6 +100,22 @@ def match_tenant(record: dict, ledger: dict,
                     f"{len(profiles) + 1} inputs")
             query_vec, profile_vecs = vectors[-1], vectors[:-1]
             rerank_scores = sie.rerank(record["raw_text"], profiles)
+            if rerank_scores is not None and (
+                    len(rerank_scores) != len(profiles)
+                    or any(not isinstance(s, (int, float))
+                           or not math.isfinite(s)
+                           or not 0.0 <= s <= 1.0
+                           for s in rerank_scores)):
+                # Incomplete/invalid rerank (missing or duplicate
+                # candidates upstream surface as a short or malformed
+                # score list): discard it whole — no candidate is
+                # silently scored 0 — and label encode-only.
+                rerank_scores = None
+                rerank_status = "invalid_fallback"
+            elif rerank_scores is not None:
+                rerank_status = "applied"
+            else:
+                rerank_status = "unavailable"
             for idx, (tenant, vec) in enumerate(zip(tenants, profile_vecs)):
                 sim = cosine(query_vec, vec)
                 if rerank_scores is not None:
@@ -85,6 +127,7 @@ def match_tenant(record: dict, ledger: dict,
                        else "sie-encode")
         except Exception as exc:  # degrade honestly, never claim SIE
             semantic, backend = {}, "local-fallback"
+            rerank_status = "unavailable"
             sie_error = type(exc).__name__
 
     scored = []
@@ -138,6 +181,7 @@ def match_tenant(record: dict, ledger: dict,
             "evidence": top["evidence"],
             "candidates": scored[:3],
             "matching_backend": backend,
+            "rerank_status": rerank_status,
             "sie_error": sie_error,
         }
     reason = ("ambiguous: two tenants score within "
@@ -150,5 +194,6 @@ def match_tenant(record: dict, ledger: dict,
         "evidence": [reason],
         "candidates": scored[:3],
         "matching_backend": backend,
+        "rerank_status": rerank_status,
         "sie_error": sie_error,
     }

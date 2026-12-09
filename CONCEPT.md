@@ -90,8 +90,10 @@ holds, and guarded replies in the tenant's language.
 
 - **Wrong-tenant credit** — confidence threshold + ambiguity margin;
   below it the agent asks. Evidence is shown for every match.
-- **Duplicate credit** — UTR/reference + same-day-amount checks hold
-  the payment; ledger unchanged until a human clears it.
+- **Duplicate credit** — UTR/reference checks hold the payment
+  (a same-day/same-amount repeat with its own distinct reference is
+  a legitimate second payment; reference-less repeats stay held);
+  ledger unchanged until a human clears it.
 - **SIE key delay** — fallback keeps the demo runnable; SIE swap is
   config-only. Live SIE run is the first post-key task.
 - **OCR/transcription quality** — SIE's image/transcription primitives
